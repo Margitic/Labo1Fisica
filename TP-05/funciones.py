@@ -68,7 +68,7 @@ def autoRango(señal: np.ndarray) -> tuple[Number, Number]:
     """
 
     # Recordando que el sensor 1 se activa después que el sensor 2
-    REDUNDANCIA = 100
+    REDUNDANCIA = 10
     # Esto se puede seleccionar de forma inteligente:
     # la densidad de muestras por unidad de tiempo aumenta según la velocidad de muestreo
     # -> según la etiqueta se debería de poder calcular automáticamente en términos %

@@ -14,7 +14,9 @@ from funciones import lector, importarDatos, _derivada, indices_flancos, autoRan
 ║ DEFINICIÓN DE CONSTANTES                                                    ║
 ╚═════════════════════════════════════════════════════════════════════════════╝
 """
-
+# Longitud de muescas de la rejilla (en orden de aparición siguiendo ->)
+L_MUESCAS = np.array([0.00045, 0.00045, 0.0005, 0.0005, 0.0005, 0.0005, 0.0005, 0.0005, 0.0005, 0.0005, 0.0005, 0.0005, 0.0005])
+SERIES = ['a','b','c','d']
 #+-0.1 es suficiente para filtrar
 ALTO_SEN1 = 4.5
 BAJO_SEN1 = 0.25
@@ -27,6 +29,10 @@ BAJO_SEN2 = 0.4
 ║ CARGA DE DATASETS                                                           ║
 ╚═════════════════════════════════════════════════════════════════════════════╝
 """
+
+if not os.path.isdir("img"): 
+    os.makedirs("img")  # Aseguramos que exista la carpeta
+
 # Obter los nombres de los archivos
 lista_datasets = os.listdir('./datasets')
 lista_datasets.remove('preliminar')
@@ -45,69 +51,136 @@ for archivo in lista_datasets:
         datos[serie] = {}
     
     datos[serie][tasa_muestreo] = importarDatos(archivo)
-
-# %% TODO lo que sigue ahora es para una sola serie de mediciones,
-# para un solo sensor (el primero)
-
-señal = datos['a']['150hz']
-tiempo = señal[:,0]
-tension = señal[:,1]
-
-a, b = autoRango(señal[:,[0,1]])
-
-# Cálculo de derivada
-derivada = _derivada(señal[:,[0,1]])
-
-# Extraigo INDICES de flancos
-I_bajada , I_subida = indices_flancos(señal[:,[0,1]])
-
-# Busco los tiempos de esos índices
-tiempos_bajada = tiempo[:-1][I_bajada]
-tiempos_subida = tiempo[:-1][I_subida]
 # %%
+"""
+╔═════════════════════════════════════════════════════════════════════════════╗
+║ GRAFICAR SEÑALES                                                            ║
+╚═════════════════════════════════════════════════════════════════════════════╝
+"""
+def mostrar_señales_y_flancos_por_sensor(señales, visible=True):
+    """
+        Mostrar las señal y flancos de una serie de sensores
+    """
+    # Cambiar según se muestre bajada ó subida (bajada umbral negativo)
+    tiempo = señales[:,0]
+    
+    UMBRAL = 300
 
+    fig, ax = plt.subplots(2,2, figsize=(10,8), 
+                        #    sharex=True,
+                        layout='constrained')
+    
+    n_señales = señales.shape[1] - 1
+
+    for i, I_sensor in zip([0,1],list(range(n_señales,0,-1))):
+
+        tension = señales[:,I_sensor]
+
+        a, b = autoRango(señales[:,[0,I_sensor]])
+
+        # Cálculo de derivada
+        derivada = _derivada(señales[:,[0,I_sensor]])
+
+        # Extraigo INDICES de flancos
+        I_flancos = indices_flancos(señales[:,[0,I_sensor]], separados=False)
+
+        # Busco los tiempos de esos índices
+        tiempos_flancos = tiempo[:-1][I_flancos]
+
+        # Grafico tensión en función del tiempo
+        ax[0][i].plot( tiempo[a:b], tension[a:b] , '.-')
+        # plt.xlabel('tiempo [s]')
+        if i == 0:
+            ax[0][i].set_ylabel('Tensión (V)', fontsize=14)
+
+        # Agrego puntitos en los tiempos de flanco detectados del primer subplot
+        ax[0][i].plot( tiempos_flancos , tension[:-1][I_flancos] , 'o', label='flancos detectados')
+        ax[0][i].set_title(f'Sensor {I_sensor}', color='red', fontsize=16)
+        
+        # Guardar límites del eje X
+        xlim = ax[0][i].get_xlim()
+        
+        ax[0][i].grid(True,ls=':')
+        
+
+        # Grafico la derivada y el umbral+
+        ax[1][i].plot( tiempo[:-1][a:b], derivada[a:b], '.-' , label='derivada')
+        ax[1][i].axhline(UMBRAL, color='red', ls='--', label='umbral')
+        ax[1][i].axhline(-UMBRAL, color='red', ls='--')
+
+        # Agrego puntitos en los tiempos de flanco detectados
+        ax[1][i].plot( tiempos_flancos , derivada[I_flancos] , 'o', label='flancos detectados')
+
+        ax[1][i].set_xlabel('Tiempo (s)', fontsize=14)
+
+        if i == 0:
+            ax[1][i].set_ylabel('Derivada (V/s)', fontsize=14)
+        
+        ax[1][i].set_xlim(xlim)
+        ax[1][i].legend()
+        ax[1][i].grid(True,ls=':')
+
+        fig.align_ylabels()
+
+    if visible:
+        plt.close(fig)
+        return fig
+    else:
+        return None
+
+for serie in SERIES:
+    for frecuencia in list(datos[serie].keys()):
+        fig = mostrar_señales_y_flancos_por_sensor(datos[serie][frecuencia])
+        fig.savefig(f'img/señales_y_flancos-{serie}_{frecuencia}.png')
+
+# %%
 # Mostrar los flancos de bajada es más interesante en este caso
-print('------------------[sensor 1]------------------\n')
-print('Tiempos de flancos de bajada')
-print(tiempos_bajada)
-
-print('\n')
-
+# print('------------------[sensor 1]------------------\n')
+# print('Tiempos de flancos de bajada')
+# print(tiempos_bajada)
+# print('\n')
 # Me fijo las diferencias
-print('Diferencia de tiempos de flancos de subida')
-print( np.diff(tiempos_bajada) )
-
-# %%
-# Cambiar según se muestre bajada ó subida (bajada umbral negativo)
-UMBRAL = -300
-fig, axx = plt.subplots(2,1, figsize=(10,8), sharex=True, constrained_layout=True)
-ax0, ax1 = axx
-
-# Grafico tensión en función del tiempo
-ax0.plot( tiempo[a:b], tension[a:b] , '.-')
-# plt.xlabel('tiempo [s]')
-ax0.set_ylabel('señal [V]')
-
-# Grafico la derivada y el umbral
-ax1.plot( tiempo[:-1][a:b], derivada[a:b], '.-' , label='derivada')
-ax1.axhline(UMBRAL, color='red', ls='--', label='umbral')
-
-# Agrego puntitos en los tiempos de flanco detectados
-ax1.plot( tiempos_bajada , derivada[I_bajada] , 'o', label='flancos detectados')
-
-ax1.set_xlabel('tiempo [s]')
-ax1.set_ylabel('derivada [V/s]')
-ax1.legend()
-
-# Agrego puntitos en los tiempos de flanco detectados del primer subplot
-ax0.plot( tiempos_bajada , tension[:-1][I_bajada] , 'o', label='flancos detectados')
+# print('Diferencia de tiempos de flancos de subida')
+# print( np.diff(tiempos_bajada))
 
 
-for ax in axx:
-  ax.grid(True,ls=':')
-
-# plt.savefig('photogate_señal.png')
-# plt.savefig('photogate_señal.svg')
 ###############################################################
 
+# %%
+"""
+╔═════════════════════════════════════════════════════════════════════════════╗
+║ POSICIÓN                                                                    ║
+╚═════════════════════════════════════════════════════════════════════════════╝
+"""
+#      Objeto      --->         Señal
+#  -------------       ----   -   -   -   ---- 
+# | | | | | | | |          | | | | | | | |
+#  -------------   --->    | | | | | | | | 
+# | | | | | | | |          | | | | | | | |
+#  -------------            -   -   -   - 
+# Tiene 13 muescas
+# Calcular distancia entre puntos
 
+def calcularPosicion(señal):
+    pass
+
+# %%
+"""
+╔═════════════════════════════════════════════════════════════════════════════╗
+║ AJUSTAR UN MODELO                                                           ║
+╚═════════════════════════════════════════════════════════════════════════════╝
+"""
+
+# %%
+"""
+╔═════════════════════════════════════════════════════════════════════════════╗
+║ VELOCIDAD Y ACELERACIÓN                                                     ║
+╚═════════════════════════════════════════════════════════════════════════════╝
+"""
+
+# %%
+"""
+╔═════════════════════════════════════════════════════════════════════════════╗
+║                                                                             ║
+╚═════════════════════════════════════════════════════════════════════════════╝
+"""
