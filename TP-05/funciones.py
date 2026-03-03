@@ -76,8 +76,6 @@ def autoRango(señal: np.ndarray) -> tuple[Number, Number]:
     # Extraigo INDICES de flancos
     I_flancos = indices_flancos(señal, separados=False)
     
-    print(I_flancos)
-
     # Comprobar validez de los índices
     inicio = I_flancos[0] - REDUNDANCIA if I_flancos[0] - REDUNDANCIA > 0 else 0
     final = I_flancos[-1] + REDUNDANCIA if I_flancos[-1] + REDUNDANCIA < len(señal) else len(señal) - 1

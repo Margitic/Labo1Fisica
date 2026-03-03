@@ -18,10 +18,10 @@ from funciones import lector, importarDatos, _derivada, indices_flancos, autoRan
 L_MUESCAS = np.array([0.00045, 0.00045, 0.0005, 0.0005, 0.0005, 0.0005, 0.0005, 0.0005, 0.0005, 0.0005, 0.0005, 0.0005, 0.0005])
 SERIES = ['a','b','c','d']
 #+-0.1 es suficiente para filtrar
-ALTO_SEN1 = 4.5
-BAJO_SEN1 = 0.25
-ALTO_SEN2 = 4.3
-BAJO_SEN2 = 0.4
+# ALTO_SEN1 = 4.5
+# BAJO_SEN1 = 0.25
+# ALTO_SEN2 = 4.3
+# BAJO_SEN2 = 0.4
 
 # %% Cargar datasets
 """
@@ -89,6 +89,7 @@ def mostrar_señales_y_flancos_por_sensor(señales, visible=True):
 
         # Grafico tensión en función del tiempo
         ax[0][i].plot( tiempo[a:b], tension[a:b] , '.-')
+        # ax[0][i].set_xticks([])
         # plt.xlabel('tiempo [s]')
         if i == 0:
             ax[0][i].set_ylabel('Tensión (V)', fontsize=14)
@@ -149,9 +150,10 @@ for serie in SERIES:
 # %%
 """
 ╔═════════════════════════════════════════════════════════════════════════════╗
-║ POSICIÓN                                                                    ║
+║ POSICIÓN, VELOCIDAD Y ACELERACIÓN                                           ║
 ╚═════════════════════════════════════════════════════════════════════════════╝
 """
+# TODO: estoy haciendo pruebas acá, me da cualquier cosa el código que saqué de los colabs
 #      Objeto      --->         Señal
 #  -------------       ----   -   -   -   ---- 
 # | | | | | | | |          | | | | | | | |
@@ -164,23 +166,74 @@ for serie in SERIES:
 def calcularPosicion(señal):
     pass
 
+def calcularVelocidad(señal):
+    np.diff(tiempos_flancos)
+
+    tiempos = señal[:,0]
+    # Elimino último y primer flanco (correspondientes al "inicio/fin" de la plancha
+    I_flancos = indices_flancos(señal,separados=False)[1:-1]
+    tiempos_flancos = np.array([tiempos[I_flancos[i]]-tiempos[I_flancos[i-1]] for i in range(1,len(I_flancos),2)])
+    velocidades = L_MUESCAS/tiempos_flancos
+
+    plt.plot(tiempos[[I_flancos[i] for i in range(0,len(I_flancos),2)]], velocidades)
+
+
+# %%
+señal = datos['a']['500hz'][:,[0,1]]
+a, b = autoRango(datos['a']['500hz'][:,[0,1]])
+tiempo = señal[:,0]
+senal = señal[:,1]
+
+delta = np.diff(senal)
+
+#Vamos a asumir que la derivada la calculamos en el medio. Es esta una buena aproximación?
+#Tenemos el problema que vamos a calcular la velocidad instantánea. Ref al paper que subió Joaquin.
+tiempo_promedio = (tiempo[:-1] + tiempo[1:]) / 2
+
+# Vamos a detectar los cambios abruptos en la señal.
+flancos = np.where(np.abs(delta) > 2)[0]
+
+# Usar tiempo promedio entre puntos donde ocurre el salto
+tiempo_flancos = tiempo_promedio[flancos]
+
+# Ahora para calcular la velocidad solamente tenemos que calcular el intervalo
+# de tiempo entre dos picos.
+
+# Calcular intervalos entre picos consecutivos
+intervalos = np.diff(tiempo_flancos)
+
+# Si las franjas son todas iguales:
+ancho_franja = 0.5
+err_ancho_franja = 0.001
+
+err_relat_ancho_franja = err_ancho_franja / ancho_franja
+
+# Error del
+err_tiempo = tiempo[1] - tiempo[0]
+err_rel_tiempo = err_tiempo/intervalos
+
+
+# Graficar error
+
+# Calcular velocidades
+velocidades = ancho_franja / intervalos
+tiempo_medio_flancos = (tiempo_flancos[:-1] + tiempo_flancos[1:]) / 2
+
+# Calcular error de la velocidad
+err_velocidad = np.zeros_like(velocidades)
+# err_velocidad = velocidades * np.sqrt((err_ancho_franja / ancho_franja)**2 + (err_tiempo / intervalos)**2)
+print(err_velocidad/velocidades)
+
+# Nuevamente asumimos la velocidad instantánea está medida en el medio de los dos picos
+
+plt.errorbar(tiempo_medio_flancos, velocidades,yerr=err_velocidad)
+plt.xlabel(r"$t/\mathrm{s}$")
+plt.ylabel(r"$v/\mathrm{m\,s^{-1}}$")
+
+
 # %%
 """
 ╔═════════════════════════════════════════════════════════════════════════════╗
 ║ AJUSTAR UN MODELO                                                           ║
-╚═════════════════════════════════════════════════════════════════════════════╝
-"""
-
-# %%
-"""
-╔═════════════════════════════════════════════════════════════════════════════╗
-║ VELOCIDAD Y ACELERACIÓN                                                     ║
-╚═════════════════════════════════════════════════════════════════════════════╝
-"""
-
-# %%
-"""
-╔═════════════════════════════════════════════════════════════════════════════╗
-║                                                                             ║
 ╚═════════════════════════════════════════════════════════════════════════════╝
 """
