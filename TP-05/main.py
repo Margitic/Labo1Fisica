@@ -122,16 +122,62 @@ for serie in SERIES:
 #  -------------   --->    | | | | | | | | 
 # | | | | | | | |          | | | | | | | |
 #  -------------            -   -   -   - 
-# Tiene 13 muescas
-# Calcular distancia entre puntos
+# Tiene 13 muescas + 14 espacios + 1 = 28 flancos de activación
 
 # def calcularPosicion(señal):
 #     pass
 
-# def calcularVelocidad(señal):
-#     # np.diff(tiempos_flancos)
+def calcularVelocidad(señal):
+    tiempo = señal[:,0]
+    #La derivada la calculamos en el medio
+    #Se calcula la velocidad instantánea (-> paper en la entrada de la clase de la web de la materia)
+    tiempo_promedio = (tiempo[:-1] + tiempo[1:]) / 2
+    # t_1  t_2  t_3 ... t_n-1 t_n 
+    #   t*_1 t*_2   ...   t_n-1
+    # (mismo inicio)
 
-#     tiempos = señal[:,0]
+    # Detectar cambios abruptos en la señal.
+    I_flancos = indices_flancos(señal, separados=False)
+
+    # Usar tiempo promedio entre puntos donde ocurre el salto
+    tiempo_flancos = tiempo_promedio[I_flancos]
+    # Calcular intervalos entre flancos consecutivos
+    intervalos = np.diff(tiempo_flancos)
+
+    # Si las franjas son todas iguales:
+    ancho_franja = 0.005
+    err_ancho_franja = 0.001
+
+    err_relat_ancho_franja = err_ancho_franja / ancho_franja
+
+    # Error del
+    err_tiempo = tiempo[1] - tiempo[0]
+    err_rel_tiempo = err_tiempo/intervalos
+
+    # Calcular velocidades
+    # velocidades = ancho_franja / intervalos
+    # Probando variaciones en anchos de la rejilla
+    anchos = intercalar(np.ones(14)*0.005, np.ones(13)*0.005)
+    # anchos[-1] = 0.01
+    velocidades = anchos / intervalos
+
+    tiempo_medio_flancos = (tiempo_flancos[:-1] + tiempo_flancos[1:]) / 2
+    # Calcular error de la velocidad
+    err_velocidad = np.zeros_like(velocidades)
+    # err_velocidad = velocidades * np.sqrt((err_ancho_franja / ancho_franja)**2 + (err_tiempo / intervalos)**2)
+
+    # Nuevamente asumimos la velocidad instantánea está medida en el medio de los dos picos
+    plt.plot(tiempo_medio_flancos, velocidades)
+
+    # Con valores, el autorango de Y se rompe. Es necesario fijarlo alrededor en una escala de ord. mayor
+    margen = 0.004
+    ymin = np.round(np.min(velocidades), 3) - margen
+    ymax = np.round(np.max(velocidades), 3) + margen
+    plt.ylim(ymin, ymax)
+    # plt.errorbar(tiempo_medio_flancos, velocidades,yerr=err_velocidad, fmt='.')
+    plt.xlabel(r"$Tiempo (s)")
+    plt.ylabel(r"$T/\mathrm{m\,s^{-1}}$")
+
 #     # Elimino último y primer flanco (correspondientes al "inicio/fin" de la plancha
 #     I_flancos = indices_flancos(señal,separados=False)[1:-1]
 #     tiempo_flancos = np.array([tiempos[I_flancos[i]]-tiempos[I_flancos[i-1]] for i in range(1,len(I_flancos),2)])
@@ -139,67 +185,10 @@ for serie in SERIES:
 
 #     plt.plot(tiempos[[I_flancos[i] for i in range(0,len(I_flancos),2)]], velocidades)
 
-señal = datos['d']['500hz'][:,[0,1]]
+señal = datos['a']['500hz'][:,[0,1]]
 a, b = autoRango(datos['b']['500hz'][:,[0,1]])
-tiempo = señal[:,0]
-senal = señal[:,1]
 
-#Vamos a asumir que la derivada la calculamos en el medio. Es esta una buena aproximación?
-#Tenemos el problema que vamos a calcular la velocidad instantánea. Ref al paper que subió Joaquin.
-tiempo_promedio = (tiempo[:-1] + tiempo[1:]) / 2
-# t_1  t_2  t_3  t_4  t_5 ... t_n-1 t_n 
-#   t*_1 t*_2 t*_3 t*_4   ...   t_n-1   
-# (mismo inicio)
-
-# Detectar ambios abruptos en la señal.
-I_flancos = indices_flancos(señal, separados=False)
-
-# Usar tiempo promedio entre puntos donde ocurre el salto
-# tiempo_flancos = np.array([tiempo_promedio[flancos[i]]-tiempo_promedio[flancos[i-1]] for i in range(1,len(flancos),2)])
-
-tiempo_flancos = tiempo_promedio[I_flancos]
-
-# Ahora para calcular la velocidad solamente tenemos que calcular el intervalo
-# de tiempo entre dos picos.
-
-# Calcular intervalos entre picos consecutivos
-intervalos = np.diff(tiempo_flancos)
-# intervalos = np.array([tiempo_flancos[i]-tiempo_flancos[i-1] for i in range(1,len(tiempo_flancos),2)])
-
-# Si las franjas son todas iguales:
-ancho_franja = 0.005
-err_ancho_franja = 0.001
-
-err_relat_ancho_franja = err_ancho_franja / ancho_franja
-
-# Error del
-err_tiempo = tiempo[1] - tiempo[0]
-err_rel_tiempo = err_tiempo/intervalos
-
-# Calcular velocidades
-# velocidades = ancho_franja / intervalos
-# Probando variaciones en anchos de la rejilla
-anchos = intercalar(np.ones(14)*0.005, np.ones(13)*0.005)
-# anchos[-1] = 0.01
-velocidades = anchos / intervalos
-
-tiempo_medio_flancos = (tiempo_flancos[:-1] + tiempo_flancos[1:]) / 2
-# Calcular error de la velocidad
-err_velocidad = np.zeros_like(velocidades)
-# err_velocidad = velocidades * np.sqrt((err_ancho_franja / ancho_franja)**2 + (err_tiempo / intervalos)**2)
-
-# Nuevamente asumimos la velocidad instantánea está medida en el medio de los dos picos
-
-plt.plot(tiempo_medio_flancos, velocidades)
-# Con valores, el autorango de Y se rompe. Es necesario fijarlo alrededor en una escala de ord. mayor
-margen = 0.004
-ymin = np.round(np.min(velocidades), 3) - margen
-ymax = np.round(np.max(velocidades), 3) + margen
-plt.ylim(ymin, ymax)
-# plt.errorbar(tiempo_medio_flancos, velocidades,yerr=err_velocidad, fmt='.')
-# plt.xlabel(r"$t/\mathrm{s}$")
-# plt.ylabel(r"$v/\mathrm{m\,s^{-1}}$")
-
+calcularVelocidad(señal)
 
 # ------------GRAFICO SEÑAL VELOCIDAD ACELERACION
 
