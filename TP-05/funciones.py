@@ -10,6 +10,8 @@
 import numpy as np
 import pandas as pd
 from numbers import Number
+import matplotlib.pyplot as plt
+from ipywidgets import interact, IntSlider, FloatSlider, fixed, Button
 
 # Función auxiliar para leer archivos con separador decimal=','
 def lector(x):
@@ -105,3 +107,197 @@ def digitalización(señal):
     señal_logica[[0]] = señal[[0]]
     # Convierte el data frame a un ndarray
     return señal_logica.to_numpy()
+
+
+def intercalar(a: np.array, b: np.array) -> np.array:
+    """
+        Intercala dos arrays: [a1,b1,a2,b2]
+    """
+    min_len = min(len(a), len(b))
+    
+    # Intercalar hasta el tamaño del menor array
+    intercalado = np.empty(2*min_len, dtype=a.dtype)
+    intercalado[0::2] = a[:min_len]
+    intercalado[1::2] = b[:min_len]
+    
+    # Si los arrays tienen distinto largo, añadir el resto
+    if len(a) > min_len:
+        intercalado = np.concatenate([intercalado, a[min_len:]])
+    elif len(b) > min_len:
+        intercalado = np.concatenate([intercalado, b[min_len:]])
+    
+    return intercalado
+    # ¿Porqué una función?
+    # Esto es para probar un ajuste de longitudes de los espacios entre muescas L_ESPACIOS
+    # Parecen que afectan mucho a la medición de la velocidad,
+    # talque al graficar tiempo x velocidad  se obtiene un gráfico que oscila con picos
+    # -> hay que "aplanar esas oscilaaciones" -> encontrar una distancia que 
+    # reduzca la brusquedad del cambio en la velocidad -> encontrar el o los L_ESPACIOS
+
+def mostrar_señal(señal, explorar=True):
+    a,b = autoRango(señal)
+    def _mostrar_señal(señal, a,b):
+        tiempo = señal[:,0]
+        tension = señal[:,1]
+        rango = (a,b)
+        plt.plot(tiempo[rango[0]:rango[1]],tension[rango[0]:rango[1]], '-')
+        plt.xlabel('Tiempo (s)', fontsize=14)
+        plt.ylabel('Tensión (V)', fontsize=14)
+        plt.grid()
+
+    if explorar:
+        # Pasas la func. y los parámetros
+        interact(
+            _mostrar_señal,
+            señal=fixed(señal),
+            a=IntSlider(min=0, max=len(señal)-1, step=1,value=a, description="Límite inferior"),
+            b=IntSlider(min=0, max=len(señal)-1, step=1, value=b, description="Límite superiro")
+        )
+    else:
+        _mostrar_señal(señal, a, b)
+
+# %%
+def mostrar_señales_y_flancos_por_sensor(señales, visible=True):
+    """
+        Mostrar las señal y flancos de una serie de sensores
+    """
+    # Cambiar según se muestre bajada ó subida (bajada umbral negativo)
+    tiempo = señales[:,0]
+    
+    UMBRAL = 300
+
+    fig, ax = plt.subplots(2,2, figsize=(10,8), 
+                        #    sharex=True,
+                        layout='constrained')
+    
+    n_señales = señales.shape[1] - 1
+
+    for i, I_sensor in zip([0,1],list(range(n_señales,0,-1))):
+
+        tension = señales[:,I_sensor]
+
+        a, b = autoRango(señales[:,[0,I_sensor]])
+
+        # Cálculo de derivada
+        derivada = _derivada(señales[:,[0,I_sensor]])
+
+        # Extraigo INDICES de flancos
+        I_flancos = indices_flancos(señales[:,[0,I_sensor]], separados=False)
+
+        # Busco los tiempos de esos índices
+        tiempos_flancos = tiempo[:-1][I_flancos]
+
+        # Grafico tensión en función del tiempo
+        ax[0][i].plot( tiempo[a:b], tension[a:b] , '.-')
+        ax[0][i].set_xticks([])
+        # plt.xlabel('tiempo [s]')
+        if i == 0:
+            ax[0][i].set_ylabel('Tensión (V)', fontsize=14)
+
+        # Agrego puntitos en los tiempos de flanco detectados del primer subplot
+        ax[0][i].plot( tiempos_flancos , tension[:-1][I_flancos] , 'o', label='flancos detectados')
+        ax[0][i].set_title(f'Sensor {I_sensor}', color='red', fontsize=16)
+        
+        # Guardar límites del eje X
+        xlim = ax[0][i].get_xlim()
+        
+        ax[0][i].grid(True,ls=':')
+        
+
+        # Grafico la derivada y el umbral+
+        ax[1][i].plot( tiempo[:-1][a:b], derivada[a:b], '.-' , label='derivada')
+        ax[1][i].axhline(UMBRAL, color='red', ls='--', label='umbral')
+        ax[1][i].axhline(-UMBRAL, color='red', ls='--')
+
+        # Agrego puntitos en los tiempos de flanco detectados
+        ax[1][i].plot( tiempos_flancos , derivada[I_flancos] , 'o', label='flancos detectados')
+
+        ax[1][i].set_xlabel('Tiempo (s)', fontsize=14)
+
+        if i == 0:
+            ax[1][i].set_ylabel('Derivada (V/s)', fontsize=14)
+        
+        ax[1][i].set_xlim(xlim)
+        ax[1][i].legend()
+        ax[1][i].grid(True,ls=':')
+
+        fig.align_ylabels()
+
+    if visible:
+        plt.close(fig)
+        return fig
+    else:
+        return None
+
+
+#---------
+# %%
+# %%
+# from ipywidgets import IntSlider, Button, HBox, VBox, fixed, interactive_output
+# from IPython.display import display
+# import matplotlib.pyplot as plt
+
+# def mostrar_señal(señal, explorar=True):
+#     a, b = autoRango(señal)
+#     a, b = int(a), int(b)
+
+#     def _mostrar_señal(señal, inicio, ancho):
+#         fin = min(inicio + ancho, len(señal)-1)
+#         tiempo = señal[:,0]
+#         tension = señal[:,1]
+
+#         plt.figure()
+#         plt.plot(tiempo[inicio:fin], tension[inicio:fin], '-')
+#         plt.xlabel('Tiempo (s)', fontsize=14)
+#         plt.ylabel('Tensión (V)', fontsize=14)
+#         plt.grid()
+
+#     if explorar:
+
+#         ancho_inicial = b - a
+
+#         slider_ancho = IntSlider(
+#             min=10,
+#             max=len(señal),
+#             step=1,
+#             value=ancho_inicial,
+#             description="Ancho"
+#         )
+
+#         slider_inicio = IntSlider(
+#             min=0,
+#             max=len(señal)-ancho_inicial,
+#             step=1,
+#             value=a,
+#             description="Inicio"
+#         )
+
+#         # Ajustar límites cuando cambia el ancho
+#         def actualizar_limites(change):
+#             slider_inicio.max = len(señal) - slider_ancho.value
+
+#         slider_ancho.observe(actualizar_limites, names='value')
+
+#         boton_reset = Button(description="AutoRango")
+
+#         def resetear(_):
+#             a_new, b_new = autoRango(señal)
+#             a_new, b_new = int(a_new), int(b_new)
+#             slider_ancho.value = b_new - a_new
+#             slider_inicio.value = a_new
+
+#         boton_reset.on_click(resetear)
+
+#         out = interactive_output(
+#             _mostrar_señal,
+#             {
+#                 'señal': fixed(señal),
+#                 'inicio': slider_inicio,
+#                 'ancho': slider_ancho
+#             }
+#         )
+
+#         display(VBox([HBox([slider_inicio, slider_ancho]), boton_reset, out]))
+
+#     else:
+#         _mostrar_señal(señal, a, b-a)
