@@ -175,8 +175,8 @@ def calcularVelocidad(señal):
     ymax = np.round(np.max(velocidades), 3) + margen
     plt.ylim(ymin, ymax)
     # plt.errorbar(tiempo_medio_flancos, velocidades,yerr=err_velocidad, fmt='.')
-    plt.xlabel(r"$Tiempo (s)")
-    plt.ylabel(r"$T/\mathrm{m\,s^{-1}}$")
+    plt.xlabel(r"Tiempo (s)")
+    plt.ylabel(r"Velocidad $(V/\mathrm{m\,s^{-1}}$)")
 
 #     # Elimino último y primer flanco (correspondientes al "inicio/fin" de la plancha
 #     I_flancos = indices_flancos(señal,separados=False)[1:-1]
