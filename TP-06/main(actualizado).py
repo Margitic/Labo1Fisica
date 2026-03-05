@@ -77,7 +77,7 @@ for archivo in lista_datasets:
 # plt.plot(largoporpeso['Masa (g)']+ PESO_CASITA + PESO_RESORTE, largoporpeso['Largo (cm)'])
 plt.errorbar(largoporpeso['Masa (g)']+ PESO_CASITA + PESO_RESORTE, largoporpeso['Largo (cm)'], yerr=ERR_L, fmt='o')
 plt.xlabel('Masa Total (g)')
-plt.ylabel('Largo (cm)')
+plt.ylabel('Longitud (cm)')
 
 # El equilibrio surge como resultado de la dinámica del sistema:
 # la fuerza provocada por el peso de la pesita,
@@ -105,7 +105,7 @@ plt.ylabel('Largo (cm)')
 # %%
 # Mientras defino cosas redundantes para que funcione:
 masas = largoporpeso['Masa (g)']
-elongaciones = largoporpeso['Largo (cm)']
+elongaciones = largoporpeso['Longitud (cm)']
 error = np.ones(len(largoporpeso))*ERR_L
 
 # Definimos modelo lineal
@@ -316,7 +316,6 @@ def modelo(t, A,y0,f,fase):
     return A*cos(fase+2*pi*f*t)+y0
 
 
-
 def ajusteParámetros(x_datos, y_datos,parametros, señal):
     # Hacemos el ajuste con curve_fit
     parametros, pcov = curve_fit(modelo, x_datos, y_datos, p0=parametros_iniciales)
@@ -330,7 +329,7 @@ def ajusteParámetros(x_datos, y_datos,parametros, señal):
 
     x_modelo  = x_datos.copy()
 
-    fig, (ax1,ax2) = plt.subplots(2,1, figsize=(12,8),  constrained_layout=True,
+    fig, (ax1,ax2) = plt.subplots(2,1, figsize=(10,8),  constrained_layout=True,
                                 gridspec_kw={'height_ratios': [1,0.3]},
                                 sharex=True)
     # fig.set_constrained_layout_pads(w_pad=2/72, h_pad=2/72, hspace=0, wspace=0.2)
@@ -349,7 +348,7 @@ def ajusteParámetros(x_datos, y_datos,parametros, señal):
     for ax in (ax1,ax2):
         ax.grid(ls=':')
 
-    plt.title(señal)
+   # plt.title(señal)
 
 
     print("Impresion cruda de los parametros:")
@@ -439,4 +438,49 @@ if len(residuos_dict) < len(axes):
 
 plt.tight_layout()
 plt.show()
-#%% 
+#%%  
+
+#%% Segunda parte: graficar todos los ajustes superpuestos
+
+# Diccionario de parámetros iniciales (ya definido antes, pero lo repito para claridad)
+parametros_iniciales_dict = {
+    '200g.txt': [3, 1.6, 1, 0],
+    '150g.txt': [2, 1.6, 1, 0.15],
+    '80g.txt':  [2, 2, 2, 2],
+    '40g.txt':  [1, 1, 1.5, 1],
+    '100g.txt': [2, 1.6, 2, 0.15],
+}
+
+eje_x = []          # tiempos de cada dataset (para graficar)
+eje_y_opt = []      # parámetros ajustados
+nombres = []        # nombres para la leyenda
+
+for señal in datos.keys():
+    a, b = 200, 300
+    print(f"Procesando {señal}...")
+    x_datos = datos[señal][:, 0][a:b]
+    y_datos = datos[señal][:, 1][a:b]
+    p0 = parametros_iniciales_dict[señal]
+
+    # Ajuste con curve_fit
+    popt, pcov = curve_fit(modelo, x_datos, y_datos, p0=p0)
+    
+    # Guardamos resultados
+    eje_x.append(x_datos)
+    eje_y_opt.append(popt)      # parámetros óptimos
+    nombres.append(señal)
+
+# Graficar todas las curvas juntas
+plt.figure(figsize=(12, 8))
+colores = ['purple', 'red', 'blue', 'green', 'orange']
+
+for i, (x, params, nombre) in enumerate(zip(eje_x, eje_y_opt, nombres)):
+    y_ajustado = modelo(x, *params)
+    plt.plot(x, y_ajustado, color=colores[i], linewidth=1.5, label=f'm = {nombre}')
+
+plt.ylabel('Señal [V]', fontsize=14)
+plt.xlabel('Tiempo [s]', fontsize=14)
+plt.legend(loc='best', fontsize=10)
+plt.grid(True, linestyle=':', alpha=0.7)
+plt.tight_layout()
+plt.show()
