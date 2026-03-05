@@ -12,6 +12,7 @@ import pandas as pd
 from numbers import Number
 import matplotlib.pyplot as plt
 from ipywidgets import interact, IntSlider, FloatSlider, fixed, Button
+from scipy.stats.distributions import t, chi2
 
 # Función auxiliar para leer archivos con separador decimal=','
 def lector(x):
@@ -231,7 +232,7 @@ def mostrar_señales_y_flancos_por_sensor(señales, visible=True, separados= Fal
     
         n_señales = señales.shape[1] - 1
 
-        for i, I_sensor in zip([0,1],list(range(n_señales,0,-1))):
+        for i, I_sensor in zip([0,1],list(range(1,n_señales+1,1))):
 
             tension = señales[:,I_sensor]
 
@@ -242,7 +243,7 @@ def mostrar_señales_y_flancos_por_sensor(señales, visible=True, separados= Fal
 
             # Extraigo INDICES de flancos
             I_flancos = indices_flancos(señales[:,[0,I_sensor]], separados=False)
-
+            I_flancos_sep = indices_flancos(señales[:,[0,I_sensor]], separados=True)
             # Busco los tiempos de esos índices
             tiempos_flancos = tiempo[:-1][I_flancos]
 
@@ -254,7 +255,8 @@ def mostrar_señales_y_flancos_por_sensor(señales, visible=True, separados= Fal
                 ax[i].set_xlabel('Tiempo (s)', fontsize=14)
 
             # Agrego puntitos en los tiempos de flanco detectados del primer subplot
-            ax[i].plot( tiempos_flancos , tension[:-1][I_flancos] , 'o', label='flancos', color='orange')
+            ax[i].plot( tiempo[:-1][I_flancos_sep[0]] , tension[:-1][I_flancos_sep[0]] , 'o', label='flancos bajada', color='orange')
+            ax[i].plot( tiempo[:-1][I_flancos_sep[1]] , tension[:-1][I_flancos_sep[1]] , 'o', label='flancos subida', color='red')
             ax[i].set_title(f'Sensor {I_sensor}', color='black', fontsize=16)
             
             ax[i].legend()
@@ -268,7 +270,7 @@ def mostrar_señales_y_flancos_por_sensor(señales, visible=True, separados= Fal
                         #    sharex=True,
                         layout='constrained')
 
-        for i, I_sensor in zip([0,1],list(range(n_señales,0,-1))):
+        for i, I_sensor in zip([0,1],list(range(1,n_señales+1,1))):
 
             tension = señales[:,I_sensor]
 
@@ -279,7 +281,7 @@ def mostrar_señales_y_flancos_por_sensor(señales, visible=True, separados= Fal
 
             # Extraigo INDICES de flancos
             I_flancos = indices_flancos(señales[:,[0,I_sensor]], separados=False)
-
+            I_flancos_sep = indices_flancos(señales[:,[0,I_sensor]], separados=True)
             # Busco los tiempos de esos índices
             tiempos_flancos = tiempo[:-1][I_flancos]
 
@@ -292,7 +294,8 @@ def mostrar_señales_y_flancos_por_sensor(señales, visible=True, separados= Fal
                 ax[i].set_xlabel('Tiempo (s)', fontsize=14)
 
             # Agrego puntitos en los tiempos de flanco detectados
-            ax[i].plot( tiempos_flancos , derivada[I_flancos] , 'o', label='flancos', color='orange')
+            ax[i].plot( tiempo[:-1][I_flancos_sep[0]] , derivada[I_flancos_sep[0]] , 'o', label='flancos bajada', color='orange')
+            ax[i].plot( tiempo[:-1][I_flancos_sep[1]] , derivada[I_flancos_sep[1]] , 'o', label='flancos subida', color='red')
             ax[i].set_title(f'Sensor {I_sensor}', color='black', fontsize=16)
 
             ax[i].legend()
@@ -378,6 +381,64 @@ def optimizar_anchos_lineal(datos, indices_flancos):
     }
 
     return L_opt, velocidades
+
+# ------------------------------------------------------------
+# Definición de la función estimadores_ajuste (del notebook)
+# ------------------------------------------------------------
+def estimadores_ajuste(parametros, datos_x, datos_y, covarianza, alpha=0.05, print_rta=True):
+    grado_del_polinomio = len(parametros)-1
+    P = grado_del_polinomio + 1
+    N = len(datos_x)
+    dof = N - P - 1   # grados de libertad (para el p-valor, aunque en el notebook usan N-P)
+    prediccion_modelo = np.polyval(parametros, datos_x)
+    COV = covarianza
+    SE = np.sqrt(np.diag(COV))
+    residuos = datos_y - prediccion_modelo
+    SSE = np.sum(residuos**2)
+    SST = np.sum((datos_y - np.mean(datos_y))**2)
+    Rsq = 1 - SSE/SST
+    Rsq_adj = 1 - (1-Rsq) * (N-1)/(N-P-1)
+    r_pearson = np.corrcoef(datos_y, prediccion_modelo)[0,1]
+    chi2_red = np.sum(residuos**2)/(N-P)
+    chi2_test = np.sum(residuos**2 / np.abs(prediccion_modelo))
+    p_val = chi2(dof).cdf(chi2_test)
+    sT = t.ppf(1.0 - alpha/2.0, N - P)
+    CI = sT * SE
+    rta = {'Rsq': Rsq, 'Rsq_adj': Rsq_adj, 'chi2_test': chi2_test,
+           'r-pearson': r_pearson, 'p-value': p_val, 'parametros': parametros,
+           'COV': COV, 'SE': SE, 'CI': CI, 'residuos': residuos}
+    if print_rta:
+        ecuacion = r'\Large Y(x) \;=\; '
+        for i, p in enumerate(parametros):
+            orden = len(parametros)-i-1
+            if orden > 1:
+                ecuacion += f' x^{orden} \\cdot \\mathrm{{par}}[{i}] + '
+            elif orden == 1:
+                ecuacion += f' x \\cdot \\mathrm{{par}}[{i}] + '
+            else:
+                ecuacion += f' \\mathrm{{par}}[{i}] '
+        from IPython.display import display, Math
+        display(Math(ecuacion))
+        print('\n')
+        for key, val in rta.items():
+            if key == 'parametros':
+                print('\nParametros:')
+                for jj, p in enumerate(val):
+                    print(f'  parametro[{jj:3d}]: {p}')
+            elif key == 'SE':
+                print('\nError Estandar (SE):')
+                for jj, p in enumerate(val):
+                    print(f'  parametro[{jj:3d}]: {p}')
+            elif key == 'CI':
+                print('\nIntervalo de confianza al '+str((1-alpha)*100)+'%:')
+                for jj, p in enumerate(val):
+                    print(f'  parametro[{jj:3d}]: {p}')
+            elif key == 'residuos' or key == 'COV':
+                continue
+            else:
+                print(f'{key:20s}: {val}')
+        print('')
+    return rta
 
 
 # L_OPT, velocidades = optimizar_anchos_lineal(datos, indices_flancos)

@@ -6,7 +6,7 @@ import os
 
 # NOTE: Si añaden una función a .funciones.py, hay que cargarla por acá!
 # Funciones varias
-from funciones import lector, importarDatos, _derivada, indices_flancos, autoRango, digitalización, intercalar
+from funciones import lector, importarDatos, _derivada, indices_flancos, autoRango, digitalización, intercalar, estimadores_ajuste
 # Funciones gráficas
 from funciones import mostrar_señal, mostrar_señales_y_flancos_por_sensor
 # %% Constantes
@@ -19,17 +19,13 @@ from funciones import mostrar_señal, mostrar_señales_y_flancos_por_sensor
 L_MUESCAS = np.array([0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005])
 L_ESPACIOS = np.ones(len(L_MUESCAS)+1)*0.006
 L_TODOS = intercalar(L_ESPACIOS,L_MUESCAS)
+L_PTP = np.array([0.009, 0.01, 0.011, 0.0105, 0.01, 0.011, 0.011, 0.011, 0.011, 0.011, 0.011, 0.011, 0.01]) 
 
-# Obt. optimizando los parámetros
-L_OPT = np.array([0.0008001 , 0.00049389, 0.00046608, 0.00047047, 0.00049756,
-    0.00045716, 0.00051333, 0.00044755, 0.00050053, 0.00043668,
-    0.00046814, 0.00047265, 0.00045539, 0.00048029, 0.00044936,
-    0.0004811 , 0.00044935, 0.00042532, 0.00047709, 0.00044228,
-    0.00047227, 0.00044544, 0.00043329, 0.00046381, 0.00045539,
-    0.00043267, 0.00041626])
 SERIES = ['a','b','c','d']
+ANGULOS = {'a': np.pi/180, 'b': (np.pi*2)/180, 'c':(np.pi*3)/180, 'd':(np.pi*4)/180}
 
 ERR_L = 0.001
+ERR_ANGULO = (np.pi*0.1)/180
 # ERR_ = 
 #+-0.1 es suficiente para filtrar
 # ALTO_SEN1 = 4.5
@@ -64,7 +60,7 @@ for archivo in lista_datasets:
     if serie not in datos:
         datos[serie] = {}
     
-    datos[serie][tasa_muestreo] = importarDatos(archivo)
+    datos[serie][tasa_muestreo] = importarDatos(archivo)[:, [0,2,1]]
 
 # Esto es para ver las frecuencias que nos sirven
 # Deben obtenerse 28 flancos por sensor (13 muescas + 14 espacios entre muescas + 1)
@@ -142,32 +138,39 @@ def calcVelocidad(señal):
     #La derivada la calculamos en el medio
     #Se calcula la velocidad instantánea (-> paper en la entrada de la clase de la web de la materia)
     tiempo_promedio = (tiempo[:-1] + tiempo[1:]) / 2
+    # tiempo_promedio = tiempo
 
     # Detectar cambios abruptos en la señal.
-    I_flancos = indices_flancos(señal, separados=False)
+    I_flancos = indices_flancos(señal, separados=True)
+    I_flancos = I_flancos[1]
 
     # Usar tiempo promedio entre puntos donde ocurre el salto
     tiempo_flancos = tiempo_promedio[I_flancos]
     # Calcular intervalos entre flancos consecutivos
     intervalos = np.diff(tiempo_flancos)
 
+    test = (np.mean(L_MUESCAS)+np.mean(L_ESPACIOS))
+
     # Calcular velocidad
-    velocidad = L_TODOS / intervalos
+    velocidad = test / intervalos
 
     tiempo_medio_flancos = (tiempo_flancos[:-1] + tiempo_flancos[1:]) / 2
+    # tiempo_medio_flancos = tiempo_flancos[:-1]
 
     # Errores errores y más horrores
-    # ERRREL_L = ERR_L / L_TODOS
+    # ERRREL_L = ERR_L / L_PTP
     ERR_TIEMPO = tiempo[1] - tiempo[0]
     # ERRREL_TIEMPO = ERR_TIEMPO/intervalos
     # Calcular error de la velocidad
-    err_velocidad = [np.sqrt((ERR_L / intervalo)**2 +(ancho * ERR_TIEMPO / intervalo**2)**2) for ancho, intervalo in zip(L_TODOS, intervalos)]
-    return tiempo_medio_flancos, velocidad, err_velocidad
+    err_velocidad = np.array([np.sqrt((ERR_L / intervalo)**2 +(ancho * ERR_TIEMPO / intervalo**2)**2) for ancho, intervalo in zip(L_PTP, intervalos)])
+    print(ERR_TIEMPO)
+    print(err_velocidad)
+    return tiempo_medio_flancos, velocidad, ERR_TIEMPO, err_velocidad
 
-def graficarVelocidad(tiempo_medio, velocidad, err_velocidad):
+def graficarVelocidad(tiempo, velocidad, err_velocidad):
 
     # Asumimos que vel_med está medida en el medio de los dos picos
-    plt.errorbar(tiempo_medio, velocidad,yerr=err_velocidad, fmt='.')
+    plt.errorbar(tiempo, velocidad,yerr=err_velocidad, fmt='.')
 
     # Con valores, el autorango de Y se rompe. Es necesario fijarlo alrededor en una escala de ord. mayor
     # margen = 0.004
@@ -186,7 +189,8 @@ def calcAceleracion(señal):
     tiempo_promedio = (tiempo[:-1] + tiempo[1:]) / 2
 
     # Detectar cambios abruptos en la señal.
-    I_flancos = indices_flancos(señal, separados=False)
+    I_flancos = indices_flancos(señal, separados=True)
+    I_flancos = I_flancos[1]
 
     # Usar tiempo promedio entre puntos donde ocurre el salto
     tiempo_flancos = tiempo_promedio[I_flancos]
@@ -216,12 +220,69 @@ def calcAceleracion(señal):
     plt.xlabel(r"Tiempo (s)")
     plt.ylabel(r"Aceleración $(m/\mathrm{m\,s^{-2}}$)")
 
-def graficarAceleracion(señal):
-    # ERR_ACELERACION = 
-    plt.plot
+def graficarAceleracion(tiempo, aceleracion, err_aceleracion):
 
+    # Asumimos que vel_med está medida en el medio de los dos picos
+    plt.errorbar(tiempo, aceleracion,yerr=err_aceleracion, fmt='.')
+
+    # Con valores, el autorango de Y se rompe. Es necesario fijarlo alrededor en una escala de ord. mayor
+    # margen = 0.004
+    # ymin = np.round(np.min(velocidad), 3) - margen
+    # ymax = np.round(np.max(velocidad), 3) + margen
+    # plt.ylim(ymin, ymax)
+    plt.xlabel(r"Tiempo (s)")
+    plt.ylabel(r"Aceleración $(V/\mathrm{m\,s^{-2}}$)")
+    
+def graficarAceleracion(velocidad):
+    tiempo = señal[:,0]
+    #La derivada la calculamos en el medio
+    #Se calcula la velocidad instantánea (-> paper en la entrada de la clase de la web de la materia)
+    tiempo_promedio = (tiempo[:-1] + tiempo[1:]) / 2
+    # tiempo_promedio = tiempo
+
+    # Detectar cambios abruptos en la señal.
+    I_flancos = indices_flancos(señal, separados=True)
+    I_flancos = I_flancos[1]
+
+    # Usar tiempo promedio entre puntos donde ocurre el salto
+    tiempo_flancos = tiempo_promedio[I_flancos]
+    # Calcular intervalos entre flancos consecutivos
+    intervalos = np.diff(tiempo_flancos)
+
+    test = (np.mean(L_MUESCAS)+np.mean(L_ESPACIOS))
+
+    tiempo, velocidad, err_t, err_v = calcVelocidad(señal[:,[0,1]])
+    # Calcular velocidad
+    aceleracion = test / intervalos
+
+    tiempo_medio_flancos = (tiempo_flancos[:-1] + tiempo_flancos[1:]) / 2
+    # tiempo_medio_flancos = tiempo_flancos[:-1]
+
+    # Errores errores y más horrores
+    # ERRREL_L = ERR_L / L_PTP
+    ERR_TIEMPO = tiempo[1] - tiempo[0]
+    # ERRREL_TIEMPO = ERR_TIEMPO/intervalos
+    # Calcular error de la velocidad
+    err_aceleracion = np.array([np.sqrt((errv / intervalo)**2 +(v * ERR_TIEMPO / intervalo**2)**2) for v, intervalo, errv in zip(velocidad, intervalos,err_v)])
+    print(ERR_TIEMPO)
+    print(err_aceleracion)
+
+    # Asumimos que vel_med está medida en el medio de los dos picos
+    plt.errorbar(tiempo, aceleracion,yerr=err_aceleracion, fmt='o', capsize=3, capthick=1, 
+                ecolor='blue', markersize=4, linewidth=1, alpha=0.7, label='residuos')
+
+    # Con valores, el autorango de Y se rompe. Es necesario fijarlo alrededor en una escala de ord. mayor
+    # margen = 0.004
+    # ymin = np.round(np.min(velocidad), 3) - margen
+    # ymax = np.round(np.max(velocidad), 3) + margen
+    # plt.ylim(ymin, ymax)
+    plt.xlabel("Tiempo (s)")
+    plt.ylabel("Aceleración (m/s²)")
+
+    return tiempo_medio_flancos, aceleracion, ERR_TIEMPO, err_aceleracion
 
 señal = datos['a']['150hz'][:,[0,1]]
+tiempo = señal[:,0]
 a, b = autoRango(datos['a']['150hz'][:,[0,1]])
 
 # ------------GRAFICO SEÑAL VELOCIDAD ACELERACION
@@ -244,189 +305,116 @@ def velocidad_mruv(parametros, t, dt):
     v_media = v_inicial + a*t
     return v_media * dt
 
-def ajustar_movimiento_acelerado(señal, L_nominal):
-    """
-    Ajusta un movimiento uniformemente acelerado (v = v₀ + a·t)
-    a los datos de flancos, considerando que las longitudes de las muescas
-    pueden tener errores sistemáticos.
-    """
-    tiempo = señal[:,0]
-    voltaje = señal[:,1]
-    
-    # Detectar flancos
-    idx_flancos = indices_flancos(señal, separados=False)
-    t_flancos = tiempo[idx_flancos]
-    
-    # Número de intervalos entre flancos
-    n_intervalos = len(t_flancos) - 1
-    
-    # Intervalos de tiempo entre flancos consecutivos
-    dt = np.diff(t_flancos)
-    
-    # Tiempo medio de cada intervalo (asociado a la velocidad media en ese intervalo)
-    t_medio = (t_flancos[:-1] + t_flancos[1:]) / 2
-    
-    # ---------------------------------------------------------------------
-    # MÉTODO 1: Ajuste directo de velocidad vs tiempo (más simple)
-    # ---------------------------------------------------------------------
+def ajustar_mod_velocidad(tiempo, velocidad, err_tiempo, err_velocidad):
+    # ------------------------------------------------------------
+    # Ajuste ponderado
+    # ------------------------------------------------------------
 
-    # Función de error
-    def error(params, t_medio, dt, L_obs):
-        L_pred = velocidad_mruv(params, t_medio, dt)
-        return L_pred - L_obs
+    Y = velocidad
+    dY = err_velocidad
+    pesos = 1 / dY
+    parametros, cov = np.polyfit(tiempo, Y, 1, w=pesos, cov=True)
+    m, b = parametros
+    dm, db = np.sqrt(np.diag(cov))
+
+    print("=== Resultados del ajuste (básico) ===")
+    print(f"Pendiente m = {m:.4f} ± {dm:.4f} s²/m")
+    print(f"Ordenada b = {b:.4f} ± {db:.4f} s²")
+    print(f"Matriz de covarianza:\n{cov}")
+
+    # Llamada a la función de estimadores
+    est = estimadores_ajuste(parametros, tiempo, Y, cov, alpha=0.05, print_rta=False)
+
+    MARGEN = err_tiempo* 10
+    X_modelo = np.linspace(np.min(tiempo)- MARGEN, np.max(tiempo) + MARGEN, 500)
+    Y_modelo = m * X_modelo + b
+
+    # plt.errorbar(tiempo, velocidad,yerr=err_velocidad, fmt='.', color='black', label='datos')
+    # plt.plot(tiempo, velocidad, '.', color='black', label='datos')
+    # plt.plot(X_modelo, Y_modelo, color='red', label='modelo')
     
-    # Ajuste por mínimos cuadrados
-    from scipy.optimize import least_squares
+    # plt.legend()
+    # plt.grid(True, linestyle=':', color='lightgray')
+
+    # ------------------------------------------------------------
+    # Gráficos
+    # ------------------------------------------------------------
+    fig, (ax0, ax1) = plt.subplots(2, 1, figsize=(8, 6),
+                                    sharex=True,
+                                    gridspec_kw={'height_ratios': [0.75, 0.25]})
+    fig.subplots_adjust(hspace=0.05)
     
-    # Estimación inicial (v0 y a aproximados)
-    v_estimada_inicial = np.mean(L_nominal / dt)
-    a_estimada_inicial = 0.0
+    ax0.errorbar(tiempo, Y, yerr=dY, fmt='o', capsize=4, capthick=1, 
+                ecolor='blue', markersize=4, linewidth=1, alpha=0.7, label='datos')
     
-    result = least_squares(error, [v_estimada_inicial, a_estimada_inicial], 
-                          args=(t_medio, dt, L_nominal))
+    ax0.plot(X_modelo, Y_modelo, 'r-', lw=2, label='modelo')
     
-    v0_opt, a_opt = result.x
     
-    # Velocidades ajustadas en cada intervalo
-    v_intervalos = v0_opt + a_opt * t_medio
+    # Banda de incerteza del modelo (1σ)
+    # var_modelo = cov[0,0] * X_modelo + cov[1,1] + 2 * X_modelo * cov[0,1]
+    # sigma_modelo = np.sqrt(var_modelo)
+    # ax0.fill_between(X_modelo, Y_modelo - sigma_modelo, Y_modelo + sigma_modelo,
+                    #  color='red', alpha=0.2, label='Banda de incerteza (1σ)')
     
-    print(f"v0 = {v0_opt:.4f} m/s")
-    print(f"a = {a_opt:.4f} m/s²")
+    ax0.set_ylabel(R'Velocidad (m/s)', fontsize=14)
+    ax0.legend()
+    ax0.grid(True, linestyle=':', color='lightgray')
     
-    # ---------------------------------------------------------------------
-    # MÉTODO 2: Ajuste de posición vs tiempo (más robusto)
-    # ---------------------------------------------------------------------
-    # Si x = x0 + v0·t + ½·a·t², entonces los flancos ocurren en posiciones
-    # que son sumas acumuladas de las longitudes
+    # Guardar límites del eje X
+    xlim = ax0.get_xlim()
     
-    # Posiciones acumuladas (con las longitudes nominales)
-    x_acum = np.cumsum(np.insert(L_nominal, 0, 0))[:len(t_flancos)]
-    
-    # Ajuste cuadrático: x = c0 + c1·t + c2·t²
-    coef = np.polyfit(t_flancos, x_acum, 2)
-    c2, c1, c0 = coef  # polyfit devuelve de mayor a menor grado
-    
-    # Relación con parámetros físicos
-    a_fit = 2 * c2      # a = 2·c2
-    v0_fit = c1         # v0 = c1
-    x0_fit = c0         # x0 = c0
-    
-    print(f"\nAjuste cuadrático:")
-    print(f"x0 = {x0_fit:.4f} m")
-    print(f"v0 = {v0_fit:.4f} m/s")
-    print(f"a = {a_fit:.4f} m/s²")
-    
-    # Velocidad instantánea: v = v0 + a·t
-    v_instantanea = v0_fit + a_fit * t_flancos
-    
-    # ---------------------------------------------------------------------
-    # Calibrar longitudes reales de las muescas
-    # ---------------------------------------------------------------------
-    # Una vez que tenemos v0 y a, podemos estimar la longitud real de cada intervalo
-    L_reales = np.zeros_like(L_nominal)
-    
-    for i in range(n_intervalos):
-        # La integral de v dt en el intervalo [t_i, t_{i+1}]
-        # Para movimiento uniformemente acelerado:
-        # L = v0·(t_{i+1}-t_i) + ½·a·(t_{i+1}² - t_i²)
-        t_inicio = t_flancos[i]
-        t_fin = t_flancos[i+1]
+    # ---- Gráfico inferior: residuos ----
+    residuos = est['residuos']
+    ax1.errorbar(tiempo, residuos, yerr=dY, fmt='o', capsize=3, capthick=1, 
+                ecolor='blue', markersize=4, linewidth=1, alpha=0.7, label='residuos')
+    ax1.axhline(0, color='red', linestyle='-', lw=1)
+    ax1.set_xlabel('Tiempo (s)', fontsize=14)
+    ax1.set_ylabel('Residuos (m/s)', fontsize=14)
+    ax1.grid(True, linestyle=':', color='lightgray')
+    ax1.set_xlim(xlim)
+
+
+    # plt.axhline(med_a, color='red', ls='--', label=f'Prom. acceleración {med_a}')
+
+    return m, dm
+
+# def ()
+
+# %%
+# Obtenermos las aceleraciones de los datos utilizando el ajuste del modelo
+aceleraciones = {}
+gravedades = {}
+
+def calcGravedad(a, theta, er_a, err_theta):
+    g = a/np.sin(theta)
+    err_g = np.sqrt((a**2/np.cos(theta)**2) + (a**2*err_theta**2*np.sin(theta)**2)/np.cos(theta)**4)
+    return g, err_g
+
+for sensor in SERIES:
+    for frecuencia in datos[sensor].keys():
+
+        # print(f'{sensor}, {frecuencia}')
+        señal = datos[sensor][frecuencia]
+        # tiempo_s1, velocidad_s1, err_t_s1, err_v_s1 = calcVelocidad(señal[:,[0,1]])
+        # tiempo_s2, velocidad_s2, err_t_s2, err_v_s2 = calcVelocidad(señal[:,[0,2]])
         
-        L_reales[i] = v0_fit * (t_fin - t_inicio) + 0.5 * a_fit * (t_fin*2 - t_inicio*2)
-    
-    # Agrupar por posición en el patrón para ver el error sistemático
-    n_patron = len(L_nominal)
-    L_calibradas = np.zeros(n_patron)
-    L_std = np.zeros(n_patron)
-    
-    for i in range(n_patron):
-        indices = np.arange(i, len(L_reales), n_patron)
-        L_calibradas[i] = np.mean(L_reales[indices])
-        L_std[i] = np.std(L_reales[indices])
-    
-    print(f"\nLongitudes calibradas del patrón:")
-    for i, (nom, cal, std) in enumerate(zip(L_nominal, L_calibradas, L_std)):
-        print(f"  {i:2d}: nominal={nom*1000:.1f} mm, calibrada={cal*1000:.1f} ± {std*1000:.1f} mm")
-    
-    return {
-        'v0': v0_fit,
-        'a': a_fit,
-        't_flancos': t_flancos,
-        'x_flancos': x_acum,
-        't_intervalos': t_medio,
-        'v_intervalos': v_intervalos,
-        'L_reales': L_reales,
-        'L_nominal': L_nominal,
-        'L_calibradas': L_calibradas,
-        'L_std': L_std
-    }
+        # tiempo = np.concat([tiempo_s1, tiempo_s2])
+        # velocidad = np.concat([velocidad_s1, velocidad_s2])
+        # err_t = err_t_s1
+        # err_v = np.concat([err_v_s1, err_v_s2])
+
+        tiempo, velocidad, err_t, err_v = calcVelocidad(señal[:,[0,1]])
+        
+        graficarVelocidad(tiempo, velocidad, err_v)
+        a, a_err = ajustar_mod_velocidad(tiempo, velocidad, err_t, err_v)
+
+        aceleraciones[f'({sensor},{frecuencia})'] = (a, a_err)
 
 
-# Graficar resultados
-def graficar_resultados(resultados, serie, frecuencia, sensor):
-    fig, axes = plt.subplots(2, 2, figsize=(12, 10))
-    
-    # Gráfico 1: Posición vs Tiempo
-    ax = axes[0, 0]
-    ax.plot(resultados['t_flancos'], resultados['x_flancos'], 'bo-', markersize=3)
-    ax.set_xlabel('Tiempo (s)')
-    ax.set_ylabel('Posición (m)')
-    ax.set_title('Posición en los flancos')
-    ax.grid(True)
-    
-    # Gráfico 2: Velocidad vs Tiempo
-    ax = axes[0, 1]
-    # Velocidad en intervalos
-    ax.plot(resultados['t_intervalos'], resultados['v_intervalos'], 'ro', markersize=4, label='Intervalos')
-    # Velocidad instantánea (modelo)
-    t_cont = np.linspace(resultados['t_flancos'][0], resultados['t_flancos'][-1], 100)
-    v_cont = resultados['v0'] + resultados['a'] * t_cont
-    ax.plot(t_cont, v_cont, 'b-', label=f'v = {resultados["v0"]:.3f} + {resultados["a"]:.3f}·t')
-    ax.set_xlabel('Tiempo (s)')
-    ax.set_ylabel('Velocidad (m/s)')
-    ax.set_title('Velocidad vs Tiempo')
-    ax.legend()
-    ax.grid(True)
-    
-    # Gráfico 3: Longitudes reales vs nominales
-    ax = axes[1, 0]
-    indices = np.arange(len(resultados['L_reales']))
-    ax.plot(indices % len(resultados['L_calibradas']), 
-            resultados['L_reales']*1000, 'o', markersize=2, alpha=0.5)
-    ax.plot(np.arange(len(resultados['L_calibradas'])), 
-            resultados['L_calibradas']*1000, 'r', markersize=10)
-    ax.set_xlabel('Posición en el patrón')
-    ax.set_ylabel('Longitud (mm)')
-    ax.set_title('Longitudes de intervalos: reales vs calibradas')
-    ax.grid(True)
-    
-    # Gráfico 4: Residuos
-    ax = axes[1, 1]
-    residuos = resultados['L_reales'] - np.tile(resultados['L_calibradas'], 
-                                                len(resultados['L_reales'])//len(resultados['L_calibradas'])+1)[:len(resultados['L_reales'])]
-    ax.plot(resultados['t_intervalos'], residuos*1000, 'g.')
-    ax.axhline(y=0, color='r', linestyle='-', alpha=0.3)
-    ax.set_xlabel('Tiempo (s)')
-    ax.set_ylabel('Residuo de longitud (mm)')
-    ax.set_title('Residuos del ajuste')
-    ax.grid(True)
-    
-    plt.suptitle(f'Serie {serie}, {frecuencia}, Sensor {sensor}')
-    plt.tight_layout()
-    return fig
+        gravedades[f'({sensor},{frecuencia})'] = calcGravedad(a,ANGULOS[sensor],a_err,ERR_ANGULO)
 
+g_med = np.mean([gravedades[k][0] for k in gravedades])
+err_g_med = np.sqrt(np.sum([gravedades[k][1]**2 for k in gravedades]))/len(gravedades)
 
-# Procesar todos los datos
-for serie in SERIES:
-    for frecuencia in datos[serie].keys():
-        for sensor in [1, 2]:
-            señal = datos[serie][frecuencia][:, [0, sensor]]
-            
-            resultados = ajustar_movimiento_acelerado(señal, L_TODOS)
-
-            fig = graficar_resultados(resultados, serie, frecuencia, sensor)
-            fig.savefig(f'img/acelerado_{serie}_{frecuencia}_sensor{sensor}.png')
-            plt.show()
-
-
+print(f'Gravedad promediada: {g_med:.4f} ± {err_g_med:.4f}')
 # %%
