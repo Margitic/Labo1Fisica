@@ -18,12 +18,8 @@ from funciones import mostrar_señal, mostrar_señales_y_flancos_por_sensor
 # Longitud de muescas de la rejilla (en orden de aparición siguiendo ->)
 L_MUESCAS = np.array([0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.006])
 L_ESPACIOS = np.ones(len(L_MUESCAS)+1)*0.006
-L_TODOS = np.array([0.0008001 , 0.00049389, 0.00046608, 0.00047047, 0.00049756,
-    0.00045716, 0.00051333, 0.00044755, 0.00050053, 0.00043668,
-    0.00046814, 0.00047265, 0.00045539, 0.00048029, 0.00044936,
-    0.0004811 , 0.00044935, 0.00042532, 0.00047709, 0.00044228,
-    0.00047227, 0.00044544, 0.00043329, 0.00046381, 0.00045539,
-    0.00043267, 0.00041626])
+L_PTP = np.array([0.009, 0.01, 0.011, 0.0105, 0.01, 0.011, 0.011, 0.011, 0.011, 0.011, 0.011, 0.011, 0.01]) 
+
 SERIES = ['a','b','c','d']
 #+-0.1 es suficiente para filtrar
 # ALTO_SEN1 = 4.5
@@ -58,7 +54,7 @@ for archivo in lista_datasets:
     if serie not in datos:
         datos[serie] = {}
     
-    datos[serie][tasa_muestreo] = importarDatos(archivo)
+    datos[serie][tasa_muestreo] = importarDatos(archivo)[:, [0,2,1]]
 
 # Esto es para ver las frecuencias que nos sirven
 # Deben obtenerse 28 flancos por sensor (13 muescas + 14 espacios entre muescas + 1)
@@ -420,42 +416,6 @@ plt.xlim(6.14, 6.5)
 
 plt.tight_layout()
 
-
-#%% 
-
-
-indices_flancos = np.where(derivada > umbral)[0]
-
-t_flancos = tiempo[indices_flancos]
-derivada_flancos = derivada[indices_flancos]
-
-# -------- Gráfico SOLO flancos superiores --------
-plt.figure()
-plt.scatter(t_flancos, derivada_flancos)
-plt.xlim(6.14,6.45)
-#plt.ylim(-3000,-500)
-plt.xlabel("Tiempo (s)")
-plt.ylabel("Derivada (V/s)")
-plt.title("Flancos inf Detectados")
-plt.show()
-
-#%% 
-
-indices_flancos = np.where(derivada < umbral)[0]
-
-t_flancos = tiempo[indices_flancos]
-derivada_flancos = derivada[indices_flancos]
-
-# -------- Gráfico SOLO flancos superiores --------
-plt.figure()
-plt.scatter(t_flancos, derivada_flancos)
-plt.xlim(6.14,6.45)
-plt.ylim(-2200,-2100)
-plt.xlabel("Tiempo (s)")
-plt.ylabel("Derivada (V/s)")
-plt.title("Flancos inf Detectados")
-plt.show()
-
 #%% 
 
 plt.figure(figsize=(12, 6))
@@ -538,7 +498,8 @@ tiempo_a = señal[:,0]
 voltaje_a = señal[:,1]
 
 
-L_nominal= np.array([L_TODOS[i] for i in range(1,len(L_TODOS)-1,2)])
+# L_nominal = np.array([L_TODOS[i] for i in range(1,len(L_TODOS)-1,2)])
+L_nominal = L_PTP
 
 # Detectar flancos
 idx_flancos = indices_flancos(señal, separados=True)
@@ -591,7 +552,8 @@ señal_d = datos['d']['500hz'][:, [0, 1]]
 tiempo_d = señal_d[:, 0]
 voltaje_d = señal_d[:, 1]
 
-L_nominal = np.array([L_TODOS[i] for i in range(1,len(L_TODOS)-1,2)])
+# L_nominal = np.array([L_TODOS[i] for i in range(1,len(L_TODOS)-1,2)])
+L_nominal = L_PTP
 
 # Función para procesar cada señal
 def procesar_señal(señal, tiempo, L_nominal, nombre):
@@ -606,11 +568,6 @@ def procesar_señal(señal, tiempo, L_nominal, nombre):
 
     # Intervalos de tiempo entre flancos consecutivos (solo bajadada)
     dt = np.diff(t_flancos)
-
-    v_est = np.median(L_nominal/dt)
-
-    L_nominal[1] = v_est * dt[1]
-    L_nominal[8] = v_est * dt[8]
 
     # Tiempo medio de cada intervalo (asociado a la velocidad media en ese intervalo) (solo bajada)
     t_medio = (t_flancos[:-1] + t_flancos[1:]) / 2
@@ -676,7 +633,7 @@ for ax, (t, v, titulo) in zip(axes, señales):
         error_v = np.ones_like(v) * 0.01  # Error por defecto
         
        
-    
+    print(v)
     # Graficar con barras de error
     ax.errorbar(t, v, yerr=error_v, fmt='o', capsize=3, capthick=1, 
                 ecolor='blue', markersize=4, linewidth=1, alpha=0.7)
@@ -751,6 +708,22 @@ señales_acel = [(t_med_A, a_A, error_a_A, 'A - 150Hz', promedio_A, 'blue'),
 
 for ax, (t, a, error, titulo, promedio, color) in zip(axes, señales_acel):
     # Graficar puntos con barras de error
+    # a_sobre = []
+    # for n in a:
+    #     if n > 0:
+    #         a_sobre.append(a)
+    #     # if titulo == 'D - 500Hz' and a_sobre != []:
+    #     #     print(len(a_sobre))
+    #     #     a_sobre.pop(4)
+
+
+    # med_a = np.mean(a_sobre)
+    med_a = np.mean([n if n > 0 else 0 for n in a])
+
+    
+    ax.axhline(med_a, color='red', ls='--', label=f'Prom. acceleración {med_a}')
+
+
     ax.errorbar(t, a, yerr=error, fmt='o', capsize=4, capthick=1.5,
                 ecolor=color, markersize=6, color=color, alpha=0.8,
                 elinewidth=1.5, label='Aceleración experimental')
@@ -769,12 +742,114 @@ plt.tight_layout()
 plt.show()
 
 #%% 
+mport numpy as np
+import matplotlib.pyplot as plt
 
+# --- 1. FUNCIÓN AUXILIAR QUE FALTABA ---
+def estimadores_ajuste(parametros, datos_x, datos_y, covarianza):
+    y_pred = np.polyval(parametros, datos_x)
+    residuos = datos_y - y_pred
+    return {'residuos': residuos}
 
+# --- 2. CÁLCULO DE LA CEBRA ---
+internas = np.array([5.18, 5.10, 5.00, 5.08, 5.10, 5.00, 4.94, 5.10, 5, 4.88, 4.92, 5.00, 5.00])
+externas = np.array([4.84, 5.30, 5.34, 5.38, 5.30, 5.30, 5.30, 5.30, 5.32, 5.36, 5.40, 5.46, 5.32, 5.22])
+delta_x = (np.mean(internas) + np.mean(externas)) / 1000.0 # m
+print(f"Paso de la cebra: {delta_x:.5f} m")
 
+def obtener_velocidades(tiempo, volts, umbral=10000):
+    derivada = np.diff(volts) / np.diff(tiempo)
+    I_subida = derivada > umbral
+    tiempos_subida = tiempo[:-1][I_subida]
+    t_limpios = []
+    if len(tiempos_subida) > 0:
+        t_limpios.append(tiempos_subida[0])
+        for t in tiempos_subida[1:]:
+            if t - t_limpios[-1] > 0.005:
+                t_limpios.append(t)
+    t_limpios = np.array(t_limpios)
+    if len(t_limpios) > 1:
+        velocidades = delta_x / np.diff(t_limpios)
+        return (t_limpios[1:] + t_limpios[:-1]) / 2.0, velocidades
+    return np.array([]), np.array([])
 
+def graficar_ajuste_avanzado(datos_x, datos_y, error_y, xlabel, ylabel, titulo):
+    fig, (ax0,ax1) = plt.subplots(2, 1, figsize=(8,5), constrained_layout=True, sharex=True, gridspec_kw={'height_ratios': [0.75,0.25]})
 
+    if error_y is not None:
+        ax0.errorbar(datos_x, datos_y, yerr=error_y, fmt='.', capsize=3, label='datos', color='C0')
+    else:
+        ax0.plot(datos_x, datos_y, '.', label='datos', color='C0')
 
+    lim = ax0.get_xlim()
+    parametros, covarianza = np.polyfit(datos_x, datos_y, 1, cov=True)
+    A, B = parametros
+    est_ajuste = estimadores_ajuste(parametros, datos_x, datos_y, covarianza)
+
+    modelo_x = np.linspace(lim[0], lim[1], 300)
+    modelo_y = A * modelo_x + B
+    modelo_y_err = np.sqrt(covarianza[0,0] * modelo_x**2 + covarianza[1,1] + 2*modelo_x*covarianza[0,1])
+
+    ax0.plot(modelo_x, modelo_y, color='C3', lw=2, label='modelo ajustado')
+    ax0.fill_between(modelo_x, modelo_y-modelo_y_err, modelo_y+modelo_y_err, alpha=0.2, color='C3', label='incerteza modelo')
+    ax0.set_ylabel(ylabel)
+    ax0.set_title(titulo)
+    ax0.legend()
+
+    ax1.axhline(0, color='C3', lw=2)
+    ax1.plot(datos_x, est_ajuste['residuos'], '.', color='C0')
+    ax1.set_ylabel('residuos')
+    ax1.set_xlabel(xlabel)
+
+    for ax in (ax0,ax1):
+        ax.grid(True, ls=':', color='lightgray')
+    ax.set_xlim(lim)
+    plt.show()
+
+    return A, np.sqrt(covarianza[0,0]) # Retorna pendiente (A) y su incerteza
+
+# --- 4. PROCESAMIENTO DE ARCHIVOS ---
+archivos = ['datos1_78grados', 'data2_42grados', 'data3_23grados']
+angulos = np.array([1.78, 2.42, 3.23])
+
+def lector(x):
+    if isinstance(x, bytes): x = x.decode('utf-8')
+    return float(x.replace(',', '.'))
+
+aceleraciones = []
+errores_a = []
+
+for arch, angulo in zip(archivos, angulos):
+    datos = np.genfromtxt(arch, skip_header=4, converters={0:lector, 1:lector, 2:lector})
+    t_m1, vel1 = obtener_velocidades(datos[:,0], datos[:,1])
+    t_m2, vel2 = obtener_velocidades(datos[:,0], datos[:,2])
+
+    t_all = np.concatenate([t_m1, t_m2])
+    v_all = np.concatenate([vel1, vel2])
+
+    idx = np.argsort(t_all)
+    t_all, v_all = t_all[idx], v_all[idx]
+
+    # Grafica velocidades con residuos y guarda las aceleraciones (pendiente)
+    a_medida, err_a = graficar_ajuste_avanzado(t_all, v_all, None, 'Tiempo [s]', 'Velocidad [m/s]', f'Velocidad vs Tiempo ({angulo}°)')
+    aceleraciones.append(a_medida)
+    errores_a.append(err_a)
+
+# --- 5. CÁLCULO DE LA GRAVEDAD (CON INCERTEZAS EN EL EJE X) ---
+seno_theta = np.sin(np.radians(angulos))
+
+# Propagación de incertezas para sin(theta)
+L = 197.0 # cm
+inc_h = 0.1 # cm (Cinta métrica)
+inc_L = 0.1 # cm
+alturas_h = seno_theta * L
+# La fórmula que demostramos arriba:
+error_seno = seno_theta * np.sqrt((inc_h / alturas_h)*2 + (inc_L / L)*2)
+
+print("\n--- AJUSTE FINAL: ACELERACIÓN VS SEN(THETA) ---")
+g_exp, g_err = graficar_ajuste_avanzado(seno_theta, aceleraciones, errores_a, 'sen(θ)', 'Aceleración [m/s²]', 'Aceleración vs sen(θ) para obtener g')
+
+print(f"\nGRAVEDAD EXPERIMENTAL OBTENIDA: g = {g_exp:.2f} +/- {g_err:.2f} m/s²")
 
 
 
