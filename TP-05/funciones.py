@@ -109,7 +109,6 @@ def digitalización(señal):
     # Convierte el data frame a un ndarray
     return señal_logica.to_numpy()
 
-
 def intercalar(a: np.array, b: np.array) -> np.array:
     """
         Intercala dos arrays: [a1,b1,a2,b2]
@@ -157,163 +156,110 @@ def mostrar_señal(señal, explorar=True):
     else:
         _mostrar_señal(señal, a, b)
 
-# %%
-def mostrar_señales_y_flancos_por_sensor(señales, visible=True, separados= False):
-    """
-        Mostrar las señal y flancos de una serie de sensores
-    """
-    # Cambiar según se muestre bajada ó subida (bajada umbral negativo)
+def mostrar_señales_y_flancos_por_sensor(señales, visible=True, separados=False):
+    """Mostrar señal y flancos de una serie de sensores"""
+
     tiempo = señales[:,0]
-    
     UMBRAL = 300
+    n_señales = señales.shape[1] - 1
 
     if not separados:
-        fig, ax = plt.subplots(2,2, figsize=(10,8), 
-                            #    sharex=True,
-                            layout='constrained')
-        
-        n_señales = señales.shape[1] - 1
 
-        for i, I_sensor in zip([0,1],list(range(n_señales,0,-1))):
+        fig, ax = plt.subplots(2,2, figsize=(10,8), layout='constrained')
+
+        for i, I_sensor in zip([0,1], range(n_señales,0,-1)):
 
             tension = señales[:,I_sensor]
-
             a, b = autoRango(señales[:,[0,I_sensor]])
-
-            # Cálculo de derivada
             derivada = _derivada(señales[:,[0,I_sensor]])
+            I_flancos_sep = indices_flancos(señales[:,[0,I_sensor]], separados=True)
 
-            # Extraigo INDICES de flancos
-            I_flancos = indices_flancos(señales[:,[0,I_sensor]], separados=False)
-
-            # Busco los tiempos de esos índices
-            tiempos_flancos = tiempo[:-1][I_flancos]
-
-            # Grafico tensión en función del tiempo
-            ax[0][i].plot( tiempo[a:b], tension[a:b] , '.-', color='blue')
+            # señal
+            ax[0][i].plot(tiempo[a:b], tension[a:b], '.-', label='señal', color='blue')
+            ax[0][i].plot(tiempo[:-1][I_flancos_sep[0]], tension[:-1][I_flancos_sep[0]], 'o', label='flancos bajada', color='orange')
+            ax[0][i].plot(tiempo[:-1][I_flancos_sep[1]], tension[:-1][I_flancos_sep[1]], 'o', label='flancos subida', color='red')
             ax[0][i].set_xticks([])
-            # plt.xlabel('tiempo [s]')
+            ax[0][i].set_title(f'Sensor {I_sensor}', color='black', fontsize=16)
+            ax[0][i].grid(True, ls=':')
+            ax[0][i].legend(loc='center left')
+
             if i == 0:
                 ax[0][i].set_ylabel('Tensión (V)', fontsize=14)
 
-            # Agrego puntitos en los tiempos de flanco detectados del primer subplot
-            ax[0][i].plot( tiempos_flancos , tension[:-1][I_flancos] , 'o', label='flancos detectados', color='black')
-            ax[0][i].set_title(f'Sensor {I_sensor}', color='crimson', fontsize=16)
-            
-            # Guardar límites del eje X
             xlim = ax[0][i].get_xlim()
-            
-            ax[0][i].grid(True,ls=':')
-            
 
-            # Grafico la derivada y el umbral+
-            ax[1][i].plot( tiempo[:-1][a:b], derivada[a:b], '.-' , label='derivada', color='blue')
+            # derivada
+            ax[1][i].plot(tiempo[:-1][a:b], derivada[a:b], '.-', label='derivada', color='blue')
             ax[1][i].axhline(UMBRAL, color='red', ls='--', label='umbral')
             ax[1][i].axhline(-UMBRAL, color='red', ls='--')
 
-            # Agrego puntitos en los tiempos de flanco detectados
-            ax[1][i].plot( tiempos_flancos , derivada[I_flancos] , 'o', label='flancos detectados', color='black')
+            ax[1][i].plot(tiempo[:-1][I_flancos_sep[0]], derivada[I_flancos_sep[0]], 'o', label='flancos bajada', color='orange')
+            ax[1][i].plot(tiempo[:-1][I_flancos_sep[1]], derivada[I_flancos_sep[1]], 'o', label='flancos subida', color='red')
 
             ax[1][i].set_xlabel('Tiempo (s)', fontsize=14)
+            ax[1][i].set_xlim(xlim)
+            ax[1][i].legend(loc='center left', bbox_to_anchor=(0,0.3))
+            ax[1][i].grid(True, ls=':')
 
             if i == 0:
                 ax[1][i].set_ylabel('Derivada (V/s)', fontsize=14)
-            
-            ax[1][i].set_xlim(xlim)
-            ax[1][i].legend()
-            ax[1][i].grid(True,ls=':')
 
-            fig.align_ylabels()
     else:
-        
-        fig, ax = plt.subplots(2,1, figsize=(10,8), 
-                        #    sharex=True,
-                        layout='constrained')
-    
-        n_señales = señales.shape[1] - 1
 
-        for i, I_sensor in zip([0,1],list(range(1,n_señales+1,1))):
+        sensores = range(1, n_señales+1)
+
+        fig, ax = plt.subplots(2,1, figsize=(10,8), layout='constrained')
+
+        for i, I_sensor in enumerate(sensores):
 
             tension = señales[:,I_sensor]
-
             a, b = autoRango(señales[:,[0,I_sensor]])
-
-            # Cálculo de derivada
-            derivada = _derivada(señales[:,[0,I_sensor]])
-
-            # Extraigo INDICES de flancos
-            I_flancos = indices_flancos(señales[:,[0,I_sensor]], separados=False)
             I_flancos_sep = indices_flancos(señales[:,[0,I_sensor]], separados=True)
-            # Busco los tiempos de esos índices
-            tiempos_flancos = tiempo[:-1][I_flancos]
 
-            # Grafico tensión en función del tiempo
-            ax[i].plot( tiempo[a:b], tension[a:b] , '.-', label='señal', color='blue')
-            # ax[i].set_xticks([])
-            # plt.xlabel('tiempo [s]')
+            ax[i].plot(tiempo[a:b], tension[a:b], '.-', label='señal', color='blue')
+            ax[i].plot(tiempo[:-1][I_flancos_sep[0]], tension[:-1][I_flancos_sep[0]], 'o', label='flancos bajada', color='orange')
+            ax[i].plot(tiempo[:-1][I_flancos_sep[1]], tension[:-1][I_flancos_sep[1]], 'o', label='flancos subida', color='red')
+
+            ax[i].set_title(f'Sensor {I_sensor}', color='black', fontsize=16)
+            ax[i].grid(True, ls=':')
+            ax[i].legend(loc='center left')
+
             if i == 1:
                 ax[i].set_xlabel('Tiempo (s)', fontsize=14)
 
-            # Agrego puntitos en los tiempos de flanco detectados del primer subplot
-            ax[i].plot( tiempo[:-1][I_flancos_sep[0]] , tension[:-1][I_flancos_sep[0]] , 'o', label='flancos bajada', color='orange')
-            ax[i].plot( tiempo[:-1][I_flancos_sep[1]] , tension[:-1][I_flancos_sep[1]] , 'o', label='flancos subida', color='red')
-            ax[i].set_title(f'Sensor {I_sensor}', color='black', fontsize=16)
-            
-            ax[i].legend()
-            ax[i].grid(True,ls=':')
-
-            fig.align_ylabels()
         fig.supylabel("Tensión (V)", fontsize=14)
 
+        fig, ax = plt.subplots(2,1, figsize=(10,8), layout='constrained')
 
-        fig, ax = plt.subplots(2,1, figsize=(10,8), 
-                        #    sharex=True,
-                        layout='constrained')
+        for i, I_sensor in enumerate(sensores):
 
-        for i, I_sensor in zip([0,1],list(range(1,n_señales+1,1))):
-
-            tension = señales[:,I_sensor]
-
-            a, b = autoRango(señales[:,[0,I_sensor]])
-
-            # Cálculo de derivada
             derivada = _derivada(señales[:,[0,I_sensor]])
-
-            # Extraigo INDICES de flancos
-            I_flancos = indices_flancos(señales[:,[0,I_sensor]], separados=False)
+            a, b = autoRango(señales[:,[0,I_sensor]])
             I_flancos_sep = indices_flancos(señales[:,[0,I_sensor]], separados=True)
-            # Busco los tiempos de esos índices
-            tiempos_flancos = tiempo[:-1][I_flancos]
 
-            # Grafico la derivada y el umbral+
-            ax[i].plot( tiempo[:-1][a:b], derivada[a:b], '.-' , label='derivada', color='blue')
+            ax[i].plot(tiempo[:-1][a:b], derivada[a:b], '.-', label='derivada', color='blue')
             ax[i].axhline(UMBRAL, color='red', ls='--', label='umbral')
             ax[i].axhline(-UMBRAL, color='red', ls='--')
 
+            ax[i].plot(tiempo[:-1][I_flancos_sep[0]], derivada[I_flancos_sep[0]], 'o', label='flancos bajada', color='orange')
+            ax[i].plot(tiempo[:-1][I_flancos_sep[1]], derivada[I_flancos_sep[1]], 'o', label='flancos subida', color='red')
+
+            ax[i].set_title(f'Sensor {I_sensor}', color='black', fontsize=16)
+            ax[i].grid(True, ls=':')
+            ax[i].legend(loc='center left', bbox_to_anchor=(0,0.3))
+
             if i == 1:
                 ax[i].set_xlabel('Tiempo (s)', fontsize=14)
 
-            # Agrego puntitos en los tiempos de flanco detectados
-            ax[i].plot( tiempo[:-1][I_flancos_sep[0]] , derivada[I_flancos_sep[0]] , 'o', label='flancos bajada', color='orange')
-            ax[i].plot( tiempo[:-1][I_flancos_sep[1]] , derivada[I_flancos_sep[1]] , 'o', label='flancos subida', color='red')
-            ax[i].set_title(f'Sensor {I_sensor}', color='black', fontsize=16)
-
-            ax[i].legend()
-            ax[i].grid(True,ls=':')
-
-            fig.align_ylabels()
         fig.supylabel("Derivada (V/s)", fontsize=14)
 
+    fig.align_ylabels()
 
     if visible:
         plt.close(fig)
         return fig
-    else:
-        return None
+    return None
 
-# %%
-# %%
-# %%
 def optimizar_anchos_lineal(datos, indices_flancos):
 
     import numpy as np
@@ -382,9 +328,7 @@ def optimizar_anchos_lineal(datos, indices_flancos):
 
     return L_opt, velocidades
 
-# ------------------------------------------------------------
 # Definición de la función estimadores_ajuste (del notebook)
-# ------------------------------------------------------------
 def estimadores_ajuste(parametros, datos_x, datos_y, covarianza, alpha=0.05, print_rta=True):
     grado_del_polinomio = len(parametros)-1
     P = grado_del_polinomio + 1
@@ -445,7 +389,6 @@ def estimadores_ajuste(parametros, datos_x, datos_y, covarianza, alpha=0.05, pri
 # L_TODOS = np.round(L_OPT,5)
 # print("L optimizados:")
 # print(L_opt)
-#---------
 # %%
 # %%
 # from ipywidgets import IntSlider, Button, HBox, VBox, fixed, interactive_output
