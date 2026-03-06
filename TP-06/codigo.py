@@ -1,3 +1,19 @@
+# NOTA 
+
+# borrar main y usar este codigo como main
+
+# agregue un ejercicio que faltaba: realizar un ajuste lineal a partir de la ecuacion w = sqrt(k/m) para hallar k
+# hice dos ajustes lineales que no se si estan bien. no me decido con ninguno pq en ambos esta el mismo problema de que 
+# deberia haber una ordenada al origen que no esta 
+
+# despues de eso, creo que ya esta el codigo 
+
+
+
+
+
+
+
 # -*-coding:utf-8 -*-
 """
 @File    :   main.py
@@ -38,11 +54,12 @@ ERR_L = 0.001
 """
 
 largoporpeso = pd.read_csv('./datasets/largoporpeso.csv')
+masaFrecuencia = pd.read_csv('./datasets/masaFrecuencia.csv')
 
 # Función auxiliar para leer archivos con separador decimal=','
 def lector(x):
     "Transforma las comas en puntos"
-    return float(x.replace(b',',b'.'))
+    return float(x.replace(',','.'))
 
 # Función para importar archivo de dos columnas
 def importarDatos(archivo: str):
@@ -57,9 +74,8 @@ def importarDatos(archivo: str):
 
 # Obter los nombres de los archivos
 lista_datasets = os.listdir('./datasets')
-
 lista_datasets.remove('largoporpeso.csv')
-lista_datasets.remove('pesitos.csv')
+lista_datasets.remove('masaFrecuencia.csv')
 datos = {}
 
 # Cargar todos los datasets
@@ -105,7 +121,7 @@ plt.ylabel('Longitud (cm)')
 # %%
 # Mientras defino cosas redundantes para que funcione:
 masas = largoporpeso['Masa (g)']
-elongaciones = largoporpeso['Longitud (cm)']
+elongaciones = largoporpeso['Largo (cm)']
 error = np.ones(len(largoporpeso))*ERR_L
 
 # Definimos modelo lineal
@@ -187,14 +203,6 @@ ax2.set_ylabel("Residuos (cm)")
 ax2.grid(True)
 
 
-# Calcular chi^2 reducido
-chi2 = np.sum(((residuos) / error)**2)
-ndof = len(masas) - 2  # 2 parámetros ajustados
-chi2_red = chi2 / ndof
-
-# Poner e; chi^2 reducido
-#ax1.annotate(fr"$\chi^2_{{\nu}} = {chi2_red:.2f}$",
- #             xy=(0.98, 0.02), xycoords='axes fraction', ha='right', va='bottom', fontsize=20)
 plt.tight_layout()
 plt.show()
 
@@ -405,6 +413,9 @@ def gaussiana(x,mu,sigma):
     x = array(x)
 
     return exp( -(x-mu)**2/(2*sigma**2) ) / (sigma * sqrt(2*pi))
+#%%
+
+print(w)
 
 
 # %% Histrograma
@@ -482,5 +493,130 @@ plt.ylabel('Señal [V]', fontsize=14)
 plt.xlabel('Tiempo [s]', fontsize=14)
 plt.legend(loc='best', fontsize=10)
 plt.grid(True, linestyle=':', alpha=0.7)
+plt.tight_layout()
+plt.show()
+#%% w = raiz (k/m) quiero hallar k 
+
+
+
+m = masaFrecuencia['Masa(g) ']
+w = masaFrecuencia[' w ']
+error = np.ones(len(masaFrecuencia))*0.0001
+
+m = m/1000
+
+import numpy as np
+from scipy.optimize import curve_fit
+
+#x = w**(-2)
+#y = m
+
+x = w**(-1)
+y = sqrt(m)
+
+def funcion(x, k):
+    return k*x 
+
+
+plt.errorbar(x, y, yerr=ERR_L, fmt='o')
+plt.xlabel('w**(-2)')
+plt.ylabel('sqrt(m)')
+
+
+
+#%% 
+
+popt, pcov = curve_fit(funcion, x, y, sigma=error, absolute_sigma=True)
+k_fit = popt[0] 
+dk = np.sqrt(np.diag(pcov))[0] 
+
+k_squared = k_fit**2
+k_squared_error = dk **2
+
+print(f"sqrt(k) = {k_fit:.4f} ± {dk:.4f} (sqrt(m) = sqrt(k)/w)")
+print(f"k = {k_squared:.4f} ± {k_squared_error:.4f} (w = sqrt(k/m))")
+
+y_fit = recta(x, k_fit)
+residuos = y - y_fit
+
+#%% CASO 1 
+
+fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8, 8), sharex=True, 
+                                gridspec_kw={'height_ratios': [3, 1]})
+
+ax1.errorbar(x, y, yerr=error, fmt='o', capsize=5, label="Datos")
+_x = np.linspace(0, 300, 100)
+y_fit = funcion(_x, k_fit)  
+ax1.plot(_x, y_fit, '-', label='Ajuste Curve Fit')  
+ax1.set_ylim(0,0.25)
+ax1.set_xlim(0,0.6)
+
+for i, masa in enumerate(x):
+    y_obs = y[i]
+    y_model = funcion(masa, k_fit)  
+    ax1.plot([masa, masa], [y_obs, y_model], color='red', linewidth=1.5)
+
+ax1.grid(True)
+ax1.legend()
+ax1.set_ylabel("") 
+
+residuos = y - funcion(x, k_fit)
+dk = error  
+residuos_error = np.array([0.5]) 
+
+ax2.errorbar(x, residuos, yerr=dk, fmt='o', capsize=5) 
+ax2.axhline(0, color='gray', linestyle='--')
+
+ax2.fill_between(x, -residuos_error[0], residuos_error[0], 
+                 color='red', alpha=0.2)
+
+ax2.set_xlabel("")
+ax2.set_ylabel("")
+ax2.grid(True)
+
+
+
+
+plt.tight_layout()
+plt.show()
+
+#%% CASO 2 
+
+fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8, 8), sharex=True, 
+                                gridspec_kw={'height_ratios': [3, 1]})
+
+ax1.errorbar(x, y, yerr=error, fmt='o', capsize=5, label="Datos")
+_x = np.linspace(0, 300, 100)
+y_fit = funcion(_x, k_fit)  
+ax1.plot(_x, y_fit, '-', label='Ajuste Curve Fit') 
+ax1.set_ylim(0,0.6)
+ax1.set_xlim(0,1)
+
+for i, masa in enumerate(x):
+    y_obs = y[i]
+    y_model = funcion(masa, k_fit)  
+    ax1.plot([masa, masa], [y_obs, y_model], color='red', linewidth=1.5)
+
+ax1.grid(True)
+ax1.legend()
+ax1.set_ylabel("") 
+
+residuos = y - funcion(x, k_fit)
+dk = error 
+residuos_error = np.array([0.5])  
+
+ax2.errorbar(x, residuos, yerr=dk, fmt='o', capsize=5)  
+ax2.axhline(0, color='gray', linestyle='--')
+
+ax2.fill_between(x, -residuos_error[0], residuos_error[0], 
+                 color='red', alpha=0.2)
+
+ax2.set_xlabel("")
+ax2.set_ylabel("")
+ax2.grid(True)
+
+
+
+
 plt.tight_layout()
 plt.show()
