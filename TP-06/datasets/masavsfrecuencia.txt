@@ -1,0 +1,11 @@
+w = raiz (k / m) 
+sacamos w de los parametros que tomamos de los cm 
+
+masa , w 
+40, 
+80, 
+100, 
+150, 
+200,
+
+faltan los w ahre 
