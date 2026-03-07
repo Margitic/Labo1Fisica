@@ -29,12 +29,12 @@ import os
 ╚═════════════════════════════════════════════════════════════════════════════╝
 """
 # Largo de todo el sistema (resorte + casita)
-L_BASE = 46.8
-G_REF = 9.8
+L_BASE = 46.8 / 100
 PESO_RESORTE =  64.70
 PESO_CASITA = 19.53 
 PESO_SISTEMA = 84.23 # Sin las pesitas
 
+G_REF = 9.8
 # Errores
 ERR_L = 0.001
 
@@ -46,6 +46,8 @@ ERR_L = 0.001
 """
 
 largoporpeso = pd.read_csv('./datasets/largoporpeso.csv')
+largoporpeso["Largo (cm)"] = largoporpeso["Largo (cm)"] / 100
+largoporpeso = largoporpeso.rename(columns={"Largo (cm)": "Largo (m)"})
 masaFrecuencia = pd.read_csv('./datasets/masaFrecuencia.csv')
 
 # Función auxiliar para leer archivos con separador decimal=','
@@ -84,10 +86,10 @@ for archivo in lista_datasets:
 ║ VISUALIZACIONES                                                             ║
 ╚═════════════════════════════════════════════════════════════════════════════╝
 """
-# plt.plot(largoporpeso['Masa (g)']+ PESO_CASITA + PESO_RESORTE, largoporpeso['Largo (cm)'])
-plt.errorbar(largoporpeso['Masa (g)']+ PESO_CASITA + PESO_RESORTE, largoporpeso['Largo (cm)'], yerr=ERR_L, fmt='o')
+# plt.plot(largoporpeso['Masa (g)']+ PESO_CASITA + PESO_RESORTE, largoporpeso['Largo (m)'])
+plt.errorbar(largoporpeso['Masa (g)']+ PESO_CASITA + PESO_RESORTE, largoporpeso['Largo (m)'], yerr=ERR_L, fmt='o')
 plt.xlabel('Masa Total (g)')
-plt.ylabel('Longitud (cm)')
+plt.ylabel('Longitud (m)')
 
 # El equilibrio surge como resultado de la dinámica del sistema:
 # la fuerza provocada por el peso de la pesita,
@@ -102,7 +104,7 @@ plt.ylabel('Longitud (cm)')
 # es incrapáz de seguir estirándose
 
 # k = ?
-# plt.plot(k*(L_BASE-largoporpeso['Largo (cm)']),largoporpeso['Masa (g)']*G_REF)
+# plt.plot(k*(L_BASE-largoporpeso['Largo (m)']),largoporpeso['Masa (g)']*G_REF)
 
 # %%
 """
@@ -115,7 +117,7 @@ plt.ylabel('Longitud (cm)')
 # %%
 # Mientras defino cosas redundantes para que funcione:
 masas = largoporpeso['Masa (g)']
-elongaciones = largoporpeso['Largo (cm)']
+elongaciones = largoporpeso['Largo (m)']
 error = np.ones(len(largoporpeso))*ERR_L
 
 # Definimos modelo lineal
@@ -124,10 +126,11 @@ def recta(masa, a, b):
 
 # %%
 
-# Ajuste analítico por mínimos cuadrados ponderado
+# Ajuste analítico por mínimos cuadrados ponderad
+# Encuentra la mejor recta considerando que cada punto tine un error diferente
 
 # pesos
-w = 1 / error**2
+w = 1 / error**2 # Def.: peso w= 1/(sigma_i)²
 S = np.sum(w)
 Sx = np.sum(w * masas)
 Sy = np.sum(w * elongaciones)
@@ -143,8 +146,11 @@ error_pendiente = np.sqrt(S / delta)
 error_ordenada = np.sqrt(Sxx / delta)
 
 print(f"\nAjuste analítico:")
-print(f"Pendiente: a = {pendiente_ana:.4f} ± {error_pendiente:.4f} cm/g")
-print(f"Ordenada al origen: b = {ordenada_ana:.4f} ± {error_ordenada:.4f} cm\n")
+print(f"Pendiente: a = {pendiente_ana:.4f} ± {error_pendiente:.4f} m/g")
+print(f"Ordenada al origen: b = {ordenada_ana:.4f} ± {error_ordenada:.4f} m\n")
+print("----------------------------\n")
+print(f"Constante elástica: k ={G_REF/pendiente_ana:.4f} ± {G_REF*error_pendiente/pendiente_ana**2:.4f} N/g")
+print(f"Constante elástica (en metros): k ={(G_REF/pendiente_ana):.4f} ± {(G_REF*error_pendiente/pendiente_ana**2):.4f} N/g")
 
 # Preparar residuos y banda de error
 residuos = elongaciones - recta(masas, pendiente_ana, ordenada_ana)
@@ -162,9 +168,11 @@ a_fit, b_fit = popt
 da, db = np.sqrt(np.diag(pcov))
 
 print(f"\n \n Ajuste con curve_fit:")
-print(f"Pendiente: a = {a_fit:.4f} ± {da:.4f} cm/g")
-print(f"Ordenada al origen: b = {b_fit:.4f} ± {db:.4f} cm")
-
+print(f"Pendiente: a = {a_fit:.4f} ± {da:.4f} m/g")
+print(f"Ordenada al origen: b = {b_fit:.4f} ± {db:.4f} m")
+print("----------------------------\n")
+print(f"Constante elástica: k ={G_REF/a_fit:.4f} ± {G_REF*da/a_fit**2:.4f} N/g")
+print(f"Constante elástica (en metros): k ={(G_REF/a_fit):.4f} ± {(G_REF*da/a_fit**2):.4f} N/g")
 
 # %% Ploting utilizando curve_fit
 
@@ -172,10 +180,11 @@ print(f"Ordenada al origen: b = {b_fit:.4f} ± {db:.4f} cm")
 fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8, 8), sharex=True, gridspec_kw={'height_ratios': [3, 1]})
 
 # Plot superior: datos + ajuste
-ax1.errorbar(masas, elongaciones, yerr=error, fmt='o', capsize=5, label="Datos")
+ax1.errorbar(masas, elongaciones, yerr=error, fmt='o', capsize=5, capthick=1, 
+                ecolor='blue', markersize=6, linewidth=1, alpha=1, label="Datos")
 _x = np.linspace(0, 300, 100)
 y_fit = recta(_x, a_fit, b_fit)
-ax1.plot(_x, y_fit, '-', label='Ajuste Curve Fit')
+ax1.plot(_x, y_fit, '-', label='Modelo')
 
 # Residuos visualmente
 for i, masa in enumerate(masas):
@@ -183,17 +192,18 @@ for i, masa in enumerate(masas):
     y_model = recta(masa, pendiente_ana, ordenada_ana)
     ax1.plot([masa, masa], [y_obs, y_model], color='red', linewidth=1.5)
 
-ax1.set_ylabel("Longitud (cm)")
+ax1.set_ylabel("Longitud (m)", fontsize=14)
 ax1.grid(True)
 ax1.legend()
 
 # Plot inferior: residuos
-ax2.errorbar(masas, residuos, yerr=residuos_error, fmt='o', capsize=5)
+ax2.errorbar(masas, residuos, yerr=residuos_error, fmt='o', capsize=5, capthick=1, 
+                ecolor='blue', markersize=6, linewidth=1, alpha=1)
 ax2.axhline(0, color='gray', linestyle='--')
 residuos_shade = np.ones_like(_x)*residuos_error[0]
 ax2.fill_between(_x, -residuos_shade, residuos_shade, color='red', alpha=0.2)
-ax2.set_xlabel("Masa Total (g)")
-ax2.set_ylabel("Residuos (cm)")
+ax2.set_xlabel("Masa Total (g)", fontsize=14)
+ax2.set_ylabel("Residuos (m)", fontsize=14)
 
 ax2.grid(True)
 
