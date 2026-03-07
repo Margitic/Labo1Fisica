@@ -149,8 +149,7 @@ print(f"\nAjuste analítico:")
 print(f"Pendiente: a = {pendiente_ana:.4f} ± {error_pendiente:.4f} m/g")
 print(f"Ordenada al origen: b = {ordenada_ana:.4f} ± {error_ordenada:.4f} m\n")
 print("----------------------------\n")
-print(f"Constante elástica: k ={G_REF/pendiente_ana:.4f} ± {G_REF*error_pendiente/pendiente_ana**2:.4f} N/g")
-print(f"Constante elástica (en metros): k ={(G_REF/pendiente_ana):.4f} ± {(G_REF*error_pendiente/pendiente_ana**2):.4f} N/g")
+print(f"Constante elástica: k ={(G_REF/pendiente_ana)/1000:.4f} ± {(G_REF*error_pendiente/pendiente_ana**2)/1000:.4f} N/kg")
 
 # Preparar residuos y banda de error
 residuos = elongaciones - recta(masas, pendiente_ana, ordenada_ana)
@@ -171,8 +170,7 @@ print(f"\n \n Ajuste con curve_fit:")
 print(f"Pendiente: a = {a_fit:.4f} ± {da:.4f} m/g")
 print(f"Ordenada al origen: b = {b_fit:.4f} ± {db:.4f} m")
 print("----------------------------\n")
-print(f"Constante elástica: k ={G_REF/a_fit:.4f} ± {G_REF*da/a_fit**2:.4f} N/g")
-print(f"Constante elástica (en metros): k ={(G_REF/a_fit):.4f} ± {(G_REF*da/a_fit**2):.4f} N/g")
+print(f"Constante elástica: k ={(G_REF/pendiente_ana)/1000:.4f} ± {(G_REF*error_pendiente/pendiente_ana**2)/1000:.4f} N/kg")
 
 # %% Ploting utilizando curve_fit
 
