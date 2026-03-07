@@ -1,3 +1,11 @@
+# NOTA este código es una copia de codigo.py para que me funcione (juan)
+
+# borrar main y usar este codigo como main
+# agregue un ejercicio que faltaba: realizar un ajuste lineal a partir de la ecuacion w = sqrt(k/m) para hallar k
+# hice dos ajustes lineales que no se si estan bien. no me decido con ninguno pq en ambos esta el mismo problema de que 
+# deberia haber una ordenada al origen que no esta 
+# despues de eso, creo que ya esta el codigo 
+
 # -*-coding:utf-8 -*-
 """
 @File    :   main.py
@@ -38,6 +46,7 @@ ERR_L = 0.001
 """
 
 largoporpeso = pd.read_csv('./datasets/largoporpeso.csv')
+masaFrecuencia = pd.read_csv('./datasets/masaFrecuencia.csv')
 
 # Función auxiliar para leer archivos con separador decimal=','
 def lector(x):
@@ -57,9 +66,10 @@ def importarDatos(archivo: str):
 
 # Obter los nombres de los archivos
 lista_datasets = os.listdir('./datasets')
-lista_datasets.remove('preeliminal_200g')
 lista_datasets.remove('largoporpeso.csv')
+lista_datasets.remove('masaFrecuencia.csv')
 lista_datasets.remove('pesitos.csv')
+lista_datasets.remove('preeliminal_200g')
 datos = {}
 
 # Cargar todos los datasets
@@ -76,8 +86,8 @@ for archivo in lista_datasets:
 """
 # plt.plot(largoporpeso['Masa (g)']+ PESO_CASITA + PESO_RESORTE, largoporpeso['Largo (cm)'])
 plt.errorbar(largoporpeso['Masa (g)']+ PESO_CASITA + PESO_RESORTE, largoporpeso['Largo (cm)'], yerr=ERR_L, fmt='o')
-plt.xlabel('F')
-plt.ylabel('Largo')
+plt.xlabel('Masa Total (g)')
+plt.ylabel('Longitud (cm)')
 
 # El equilibrio surge como resultado de la dinámica del sistema:
 # la fuerza provocada por el peso de la pesita,
@@ -116,6 +126,7 @@ def recta(masa, a, b):
 
 # Ajuste analítico por mínimos cuadrados ponderado
 
+# pesos
 w = 1 / error**2
 S = np.sum(w)
 Sx = np.sum(w * masas)
@@ -172,7 +183,7 @@ for i, masa in enumerate(masas):
     y_model = recta(masa, pendiente_ana, ordenada_ana)
     ax1.plot([masa, masa], [y_obs, y_model], color='red', linewidth=1.5)
 
-ax1.set_ylabel("$\\Delta x$/cm")
+ax1.set_ylabel("Longitud (cm)")
 ax1.grid(True)
 ax1.legend()
 
@@ -180,21 +191,13 @@ ax1.legend()
 ax2.errorbar(masas, residuos, yerr=residuos_error, fmt='o', capsize=5)
 ax2.axhline(0, color='gray', linestyle='--')
 residuos_shade = np.ones_like(_x)*residuos_error[0]
-ax2.fill_between(_x, -residuos_shade, residuos_shade, color='gray', alpha=0.2, label='Banda de error')
-ax2.set_xlabel("$m$/g")
-ax2.set_ylabel("Res/cm")
+ax2.fill_between(_x, -residuos_shade, residuos_shade, color='red', alpha=0.2)
+ax2.set_xlabel("Masa Total (g)")
+ax2.set_ylabel("Residuos (cm)")
 
 ax2.grid(True)
-ax2.legend(loc='upper left',fontsize=11)
 
-# Calcular chi^2 reducido
-chi2 = np.sum(((residuos) / error)**2)
-ndof = len(masas) - 2  # 2 parámetros ajustados
-chi2_red = chi2 / ndof
 
-# Poner e; chi^2 reducido
-ax1.annotate(fr"$\chi^2_{{\nu}} = {chi2_red:.2f}$",
-              xy=(0.98, 0.02), xycoords='axes fraction', ha='right', va='bottom', fontsize=20)
 plt.tight_layout()
 plt.show()
 
@@ -316,7 +319,6 @@ def modelo(t, A,y0,f,fase):
     return A*cos(fase+2*pi*f*t)+y0
 
 
-
 def ajusteParámetros(x_datos, y_datos,parametros, señal):
     # Hacemos el ajuste con curve_fit
     parametros, pcov = curve_fit(modelo, x_datos, y_datos, p0=parametros_iniciales)
@@ -330,7 +332,7 @@ def ajusteParámetros(x_datos, y_datos,parametros, señal):
 
     x_modelo  = x_datos.copy()
 
-    fig, (ax1,ax2) = plt.subplots(2,1, figsize=(12,8),  constrained_layout=True,
+    fig, (ax1,ax2) = plt.subplots(2,1, figsize=(10,8),  constrained_layout=True,
                                 gridspec_kw={'height_ratios': [1,0.3]},
                                 sharex=True)
     # fig.set_constrained_layout_pads(w_pad=2/72, h_pad=2/72, hspace=0, wspace=0.2)
@@ -349,7 +351,7 @@ def ajusteParámetros(x_datos, y_datos,parametros, señal):
     for ax in (ax1,ax2):
         ax.grid(ls=':')
 
-    plt.title(señal)
+   # plt.title(señal)
 
 
     print("Impresion cruda de los parametros:")
@@ -365,11 +367,12 @@ def ajusteParámetros(x_datos, y_datos,parametros, señal):
 
     parametros_minimo_global = parametros.copy()
 
-    return parametros[2], param_errores[2]
+    return parametros[2], param_errores[2], residuos
 
 
 w = {}
 err_w = {}
+residuos_dict = {}
 parametros = {
     '200g': [3, 1.6, 1, 0],
     '150g': [2, 1.6, 1, 0.15],
@@ -387,9 +390,10 @@ for señal in datos.keys():
     y_datos = datos[señal][:,1][a:b]
     # Parámetros iniciales con los que vamos a iniciar el proceso de fiteo
     parametros_iniciales=parametros[señal]
-    frec, err = ajusteParámetros(x_datos, y_datos, parametros_iniciales, señal)
+    frec, err, residuos = ajusteParámetros(x_datos, y_datos, parametros_iniciales, señal)
     w[señal] = frec
     err_w[señal] = err
+    residuos_dict[señal] = residuos
 
 # Análisis de los residuos
 
@@ -404,70 +408,212 @@ def gaussiana(x,mu,sigma):
     x = array(x)
 
     return exp( -(x-mu)**2/(2*sigma**2) ) / (sigma * sqrt(2*pi))
+#%%
+
+print(w)
 
 
 # %% Histrograma
+import matplotlib.pyplot as plt
+import numpy as np
+from scipy.stats import norm
 
-plt.figure()
-valores,limites,_ = plt.hist(residuos,13 , density=True)
+# Crear figura con 2 filas y 3 columnas
+fig, axes = plt.subplots(2, 3, figsize=(15, 10))
+axes = axes.flatten()  # Convertir a lista unidimensional
 
-xx = linspace(limites.min()*1.5,limites.max()*1.5,200)
-plt.plot( xx,  gaussiana(xx,residuos.mean(), residuos.std() ))
-plt.title('Analisis de los residuos')
-plt.ylabel('frecuencia')
-plt.xlabel('valores [V]')
+# Iterar sobre los elementos del diccionario
+for i, (señal, residuos) in enumerate(residuos_dict.items()):
+    ax = axes[i]
+    # Histograma normalizado (densidad)
+    ax.hist(residuos, bins=5, edgecolor='black', alpha=0.7, density=True)
+    # Curva normal ajustada a los residuos
+    mu, std = np.mean(residuos), np.std(residuos)
+    x_norm = np.linspace(min(residuos), max(residuos), 100)
+    y_norm = norm.pdf(x_norm, mu, std)
+    ax.plot(x_norm, y_norm, 'r-', label='Normal ajustada')
+    # Etiquetas y título
+    ax.set_xlabel('Residuos [s$^2$]', fontsize=14)
+    ax.set_ylabel('Densidad', fontsize=14)
+    ax.grid(True, linestyle=':', color='lightgray')
+    ax.legend(fontsize=10)
+
+# Ocultar el sexto subplot si hay menos de 6 datasets
+if len(residuos_dict) < len(axes):
+    axes[-1].axis('off')
+
+plt.tight_layout()
+plt.show()
+#%%  
+
+#%% Segunda parte: graficar todos los ajustes superpuestos
+
+# Diccionario de parámetros iniciales (ya definido antes, pero lo repito para claridad)
+parametros_iniciales_dict = {
+    '200g': [3, 1.6, 1, 0],
+    '150g': [2, 1.6, 1, 0.15],
+    '80g':  [2, 2, 2, 2],
+    '40g':  [1, 1, 1.5, 1],
+    '100g': [2, 1.6, 2, 0.15],
+}
+
+eje_x = []          # tiempos de cada dataset (para graficar)
+eje_y_opt = []      # parámetros ajustados
+nombres = []        # nombres para la leyenda
+
+for señal in datos.keys():
+    a, b = 200, 300
+    print(f"Procesando {señal}...")
+    x_datos = datos[señal][:, 0][a:b]
+    y_datos = datos[señal][:, 1][a:b]
+    p0 = parametros_iniciales_dict[señal]
+
+    # Ajuste con curve_fit
+    popt, pcov = curve_fit(modelo, x_datos, y_datos, p0=p0)
+    
+    # Guardamos resultados
+    eje_x.append(x_datos)
+    eje_y_opt.append(popt)      # parámetros óptimos
+    nombres.append(señal)
+
+# Graficar todas las curvas juntas
+plt.figure(figsize=(12, 8))
+colores = ['purple', 'red', 'blue', 'green', 'orange']
+
+for i, (x, params, nombre) in enumerate(zip(eje_x, eje_y_opt, nombres)):
+    y_ajustado = modelo(x, *params)
+    plt.plot(x, y_ajustado, color=colores[i], linewidth=1.5, label=f'm = {nombre}')
+
+plt.ylabel('Señal [V]', fontsize=14)
+plt.xlabel('Tiempo [s]', fontsize=14)
+plt.legend(loc='best', fontsize=10)
+plt.grid(True, linestyle=':', alpha=0.7)
+plt.tight_layout()
+plt.show()
+#%% w = raiz (k/m) quiero hallar k 
+
+
+
+m = masaFrecuencia['Masa(g) ']
+w = masaFrecuencia[' w ']
+error = np.ones(len(masaFrecuencia))*0.0001
+
+m = m/1000
+
+import numpy as np
+from scipy.optimize import curve_fit
+
+#x = w**(-2)
+#y = m
+
+x = w**(-1)
+y = sqrt(m)
+
+def funcion(x, k):
+    return k*x 
+
+
+plt.errorbar(x, y, yerr=ERR_L, fmt='o')
+plt.xlabel('w**(-2)')
+plt.ylabel('sqrt(m)')
+
+
+
+#%% 
+
+popt, pcov = curve_fit(funcion, x, y, sigma=error, absolute_sigma=True)
+k_fit = popt[0] 
+dk = np.sqrt(np.diag(pcov))[0] 
+
+k_squared = k_fit**2
+k_squared_error = dk **2
+
+print(f"sqrt(k) = {k_fit:.4f} ± {dk:.4f} (sqrt(m) = sqrt(k)/w)")
+print(f"k = {k_squared:.4f} ± {k_squared_error:.4f} (w = sqrt(k/m))")
+
+y_fit = recta(x, k_fit,0)
+residuos = y - y_fit
+
+#%% CASO 1 
+
+fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8, 8), sharex=True, 
+                                gridspec_kw={'height_ratios': [3, 1]})
+
+ax1.errorbar(x, y, yerr=error, fmt='o', capsize=5, label="Datos")
+_x = np.linspace(0, 300, 100)
+y_fit = funcion(_x, k_fit)  
+ax1.plot(_x, y_fit, '-', label='Ajuste Curve Fit')  
+ax1.set_ylim(0,0.25)
+ax1.set_xlim(0,0.6)
+
+for i, masa in enumerate(x):
+    y_obs = y[i]
+    y_model = funcion(masa, k_fit)  
+    ax1.plot([masa, masa], [y_obs, y_model], color='red', linewidth=1.5)
+
+ax1.grid(True)
+ax1.legend()
+ax1.set_ylabel("") 
+
+residuos = y - funcion(x, k_fit)
+dk = error  
+residuos_error = np.array([0.5]) 
+
+ax2.errorbar(x, residuos, yerr=dk, fmt='o', capsize=5) 
+ax2.axhline(0, color='gray', linestyle='--')
+
+ax2.fill_between(x, -residuos_error[0], residuos_error[0], 
+                 color='red', alpha=0.2)
+
+ax2.set_xlabel("")
+ax2.set_ylabel("")
+ax2.grid(True)
 
 
 
 
-# Análisis de la matriz de correlación y de covarianza
+plt.tight_layout()
+plt.show()
 
-def corrMat(data):
-    rows, cols = data.shape
+#%% CASO 2 
 
-    corr_mat = data * 0
-    for i in range(rows):
-        for j in range(cols):
-            x_dev = sqrt(data[i,i])
-            y_dev = sqrt(data[j,j])
-            corr_mat[i][j] = data[i,j] / ( x_dev * y_dev )
-    return corr_mat
+fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8, 8), sharex=True, 
+                                gridspec_kw={'height_ratios': [3, 1]})
 
+ax1.errorbar(x, y, yerr=error, fmt='o', capsize=5, label="Datos")
+_x = np.linspace(0, 300, 100)
+y_fit = funcion(_x, k_fit)  
+ax1.plot(_x, y_fit, '-', label='Ajuste Curve Fit') 
+ax1.set_ylim(0,0.6)
+ax1.set_xlim(0,1)
 
-fig, (ax1,ax2) = plt.subplots(1,2, figsize=(9,4),  constrained_layout=True)
-fig.set_constrained_layout_pads(w_pad=2/72, h_pad=2/72, hspace=0, wspace=0.2)
+for i, masa in enumerate(x):
+    y_obs = y[i]
+    y_model = funcion(masa, k_fit)  
+    ax1.plot([masa, masa], [y_obs, y_model], color='red', linewidth=1.5)
 
+ax1.grid(True)
+ax1.legend()
+ax1.set_ylabel("") 
 
-cov_matrix = pcov
-cor_matrix = corrMat(cov_matrix)
+residuos = y - funcion(x, k_fit)
+dk = error 
+residuos_error = np.array([0.5])  
 
+ax2.errorbar(x, residuos, yerr=dk, fmt='o', capsize=5)  
+ax2.axhline(0, color='gray', linestyle='--')
 
-img = ax1.imshow(cor_matrix, cmap='bwr')
-img.set_clim(-1,1)
-ax1.xaxis.tick_top()
-ax1.set_xticks( arange(len(nombres_de_param)) )
-ax1.set_xticklabels( nombres_de_param   )
-ax1.set_yticks( arange(len(nombres_de_param)) )
-ax1.set_yticklabels( nombres_de_param   )
-fig.colorbar(img,ax=ax1,shrink=0.7,aspect=30)
-ax1.set_title('Matriz de correlación')
+ax2.fill_between(x, -residuos_error[0], residuos_error[0], 
+                 color='red', alpha=0.2)
 
-img = ax2.imshow(cov_matrix, cmap='bwr')
-img.set_clim(-abs(cov_matrix).max(),abs(cov_matrix).max())
-ax2.xaxis.tick_top()
-ax2.set_xticks( arange(len(nombres_de_param)) )
-ax2.set_xticklabels( nombres_de_param   )
-ax2.set_yticks( arange(len(nombres_de_param)) )
-ax2.set_yticklabels( nombres_de_param   )
-fig.colorbar(img,ax=ax2,shrink=0.7,aspect=30)
-ax2.set_title('Matriz de covarianza')
+ax2.set_xlabel("")
+ax2.set_ylabel("")
+ax2.grid(True)
 
 
+
+
+plt.tight_layout()
+plt.show()
 
 # %%
-# añadir barra de error de los parámetors
-masa = [int(k[:-1]) for k in w.keys()]
-w_2 = [w[k]**(-2) for k in w]
-
-plt.scatter(masa, w_2, '.')
-plt.errorbar(masa, w_2, yerr=[err_w[k] for k in err_w], fmt='')
