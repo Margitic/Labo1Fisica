@@ -103,9 +103,6 @@ plt.ylabel('Longitud (m)')
 # alcanza un punto crítico en el cual, a partir de una carga máxima,
 # es incrapáz de seguir estirándose
 
-# k = ?
-# plt.plot(k*(L_BASE-largoporpeso['Largo (m)']),largoporpeso['Masa (g)']*G_REF)
-
 # %%
 """
 ╔═════════════════════════════════════════════════════════════════════════════╗
@@ -155,7 +152,7 @@ print(f"Constante elástica: k ={(G_REF/pendiente_ana)/1000:.4f} ± {(G_REF*erro
 residuos = elongaciones - recta(masas, pendiente_ana, ordenada_ana)
 residuos_error = error
 residuos_modelo = recta(masas, pendiente_ana, ordenada_ana)
-
+# %% Ploting utilizando ajust analítico con R² ponderado
 # %%
 from scipy.optimize import curve_fit
 
@@ -348,13 +345,13 @@ def ajusteParámetros(x_datos, y_datos,parametros, señal):
 
     ax1.plot(x_datos, y_datos, label='datos')
     ax1.plot(x_modelo, modelo(x_modelo, *parametros), color='purple', label='modelo ajustado')
-    ax1.set_ylabel('señal [V]')
-    ax1.legend(loc='best')
+    ax1.set_ylabel('señal [V]',fontsize=14)
+    ax1.legend(loc='best', fontsize=12)
 
     ax2.plot( x_datos, residuos, '.',ms=2)
     ax2.axhline( 0 , color='red')
-    ax2.set_ylabel('residuos [V]')
-    ax2.set_xlabel('tiempo [s]')
+    ax2.set_ylabel('residuos [V]',fontsize=14)
+    ax2.set_xlabel('tiempo [s]',fontsize=14)
 
     for ax in (ax1,ax2):
         ax.grid(ls=':')
@@ -618,10 +615,74 @@ ax2.set_xlabel("")
 ax2.set_ylabel("")
 ax2.grid(True)
 
-
-
-
 plt.tight_layout()
 plt.show()
 
+# %%Cambia estadistica para mostrar resultados (sin modificar código)
 # %%
+
+def formato_valor_error(valor, error):
+
+    import numpy as np
+
+    if error == 0:
+        return f"{valor}", f"{error}"
+
+    orden = int(np.floor(np.log10(abs(error))))
+    decimales = max(0, -(orden) + 1)
+
+    valor_r = round(valor, decimales)
+    error_r = round(error, decimales)
+
+    formato = f"{{:.{decimales}f}}"
+
+    return formato.format(valor_r), formato.format(error_r)
+
+def estadistica_resultados(datos_x, datos_y, modelo, pcov, parametros, nombres=None, modelo_x_arr=None, alpha=0.05):
+
+    import numpy as np
+    from numpy import diag, mean, sqrt, corrcoef
+    from scipy.stats import t, chi2
+
+    if nombres is None:
+        nombres = [ f'{j}' for j in range(len(parametros)) ]
+
+    P = len(parametros)
+    N = len(datos_x)
+    dof = N - P - 1
+
+    modelo_x = datos_x if modelo_x_arr is None else modelo_x_arr
+    prediccion_modelo = modelo(datos_x, *parametros)
+
+    residuos = datos_y - prediccion_modelo
+
+    SSE = np.sum(residuos**2)
+    SST = np.sum((datos_y - mean(datos_y))**2)
+
+    Rsq = 1 - SSE/SST
+    Rsq_adj = 1 - (1-Rsq)*(N-1)/(N-P-1)
+    r_pearson = corrcoef(datos_y, prediccion_modelo)[0,1]
+
+    chi2_test = np.sum(residuos**2 / np.abs(prediccion_modelo))
+    p_val = chi2(dof).cdf(chi2_test)
+
+    SE = sqrt(diag(pcov))
+    sT = t.ppf(1.0 - alpha/2.0, N - P)
+    CI = sT * SE
+
+    parametros_str = []
+    
+    for i, nom in enumerate(nombres):
+
+        valor, error = formato_valor_error(parametros[i], SE[i])
+        parametros_str.append(f'{nom}={valor}±{error}')
+
+    print(f"({', '.join(parametros_str)}):")
+    print(f"* R² = {Rsq:.2f}")
+    print(f"* R²_adj = {Rsq_adj:.2f}")
+    print(f"* Chi² = {chi2_test:.2f}")
+    print(f"* r-pearson = {r_pearson:.2f}")
+    print(f"* p-value = {p_val:.2e}")
+
+    return dict(R2=Rsq,R2_adj=Rsq_adj,chi2=chi2_test,r=r_pearson,pvalue=p_val,
+                SE=SE,CI=CI)
