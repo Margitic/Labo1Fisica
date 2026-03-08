@@ -30,13 +30,17 @@ import os
 """
 # Largo de todo el sistema (resorte + casita)
 L_BASE = 46.8 / 100
-PESO_RESORTE =  64.70
-PESO_CASITA = 19.53 
-PESO_SISTEMA = 84.23 # Sin las pesitas
+PESO_RESORTE =  64.70/1000
+PESO_CASITA = 19.53/1000
+PESO_SISTEMA = 84.23/1000 # Sin las pesitas
 
 G_REF = 9.8
 # Errores
 ERR_L = 0.001
+ERR_M = 0.01 / 1000
+ERR_F = 0.01 # Tods los valores son menores a 50N, usamos la escala de 10N
+
+MASAS = np.array([40, 80, 100, 150, 200]) / 1000
 
 # %%
 """
@@ -48,6 +52,9 @@ ERR_L = 0.001
 largoporpeso = pd.read_csv('./datasets/largoporpeso.csv')
 largoporpeso["Largo (cm)"] = largoporpeso["Largo (cm)"] / 100
 largoporpeso = largoporpeso.rename(columns={"Largo (cm)": "Largo (m)"})
+largoporpeso["Masa (g)"] = largoporpeso["Masa (g)"] / 1000
+largoporpeso = largoporpeso.rename(columns={"Masa (g)": "Masa (kg)"})
+
 masaFrecuencia = pd.read_csv('./datasets/masaFrecuencia.csv')
 
 # Función auxiliar para leer archivos con separador decimal=','
@@ -79,6 +86,7 @@ for archivo in lista_datasets:
     peso = archivo.split('_')[1]
     datos[f'{peso}'] = importarDatos(archivo)
 
+KEYS_ORD = ['40g', '80g', '100g', '150g', '200g']
 
 # %%
 """
@@ -86,22 +94,10 @@ for archivo in lista_datasets:
 ║ VISUALIZACIONES                                                             ║
 ╚═════════════════════════════════════════════════════════════════════════════╝
 """
-# plt.plot(largoporpeso['Masa (g)']+ PESO_CASITA + PESO_RESORTE, largoporpeso['Largo (m)'])
-plt.errorbar(largoporpeso['Masa (g)']+ PESO_CASITA + PESO_RESORTE, largoporpeso['Largo (m)'], yerr=ERR_L, fmt='o')
+# plt.plot(largoporpeso['Masa (kg)']+ PESO_CASITA + PESO_RESORTE, largoporpeso['Largo (m)'])
+plt.errorbar(largoporpeso['Masa (kg)']+ PESO_CASITA + PESO_RESORTE, largoporpeso['Largo (m)'], yerr=ERR_L, fmt='o')
 plt.xlabel('Masa Total (g)')
 plt.ylabel('Longitud (m)')
-
-# El equilibrio surge como resultado de la dinámica del sistema:
-# la fuerza provocada por el peso de la pesita,
-# provoca una contra fuerza igual en el resorte,
-# cuyo largo varía según la fuerza que debe contrarestar
-# Podemos observar que según la alineación de los pares (P,l)
-# dicha relación es lineal
-# A partir de los 400 gramos de carga, el sistema cambia su comportamiento:
-# es incapáz de estabilizarse, y inicia a comportarse como un MAS.
-# Esto se debe a que la propiedad de plasticidad en el material del resorte
-# alcanza un punto crítico en el cual, a partir de una carga máxima,
-# es incrapáz de seguir estirándose
 
 # %%
 """
@@ -113,7 +109,7 @@ plt.ylabel('Longitud (m)')
 # TODO: Cambiar nombres y estilo
 # %%
 # Mientras defino cosas redundantes para que funcione:
-masas = largoporpeso['Masa (g)']
+masas = largoporpeso['Masa (kg)']
 elongaciones = largoporpeso['Largo (m)']
 error = np.ones(len(largoporpeso))*ERR_L
 
@@ -146,7 +142,7 @@ print(f"\nAjuste analítico:")
 print(f"Pendiente: a = {pendiente_ana:.4f} ± {error_pendiente:.4f} m/g")
 print(f"Ordenada al origen: b = {ordenada_ana:.4f} ± {error_ordenada:.4f} m\n")
 print("----------------------------\n")
-print(f"Constante elástica: k ={(G_REF/pendiente_ana)/1000:.4f} ± {(G_REF*error_pendiente/pendiente_ana**2)/1000:.4f} N/kg")
+print(f"Constante elástica: k ={(G_REF/pendiente_ana):.4f} ± {(G_REF*error_pendiente/pendiente_ana**2):.4f} N/kg")
 
 # Preparar residuos y banda de error
 residuos = elongaciones - recta(masas, pendiente_ana, ordenada_ana)
@@ -167,7 +163,7 @@ print(f"\n \n Ajuste con curve_fit:")
 print(f"Pendiente: a = {a_fit:.4f} ± {da:.4f} m/g")
 print(f"Ordenada al origen: b = {b_fit:.4f} ± {db:.4f} m")
 print("----------------------------\n")
-print(f"Constante elástica: k ={(G_REF/pendiente_ana)/1000:.4f} ± {(G_REF*error_pendiente/pendiente_ana**2)/1000:.4f} N/kg")
+print(f"Constante elástica: k ={(G_REF/pendiente_ana):.4f} ± {(G_REF*error_pendiente/pendiente_ana**2):.4f} N/kg")
 
 # %% Ploting utilizando curve_fit
 
@@ -320,85 +316,160 @@ def estadistica(datos_x,datos_y,modelo,pcov,parametros,nombres=None,modelo_x_arr
 
 # %%
 
-def modelo(t, A,y0,f,fase):
-    return A*cos(fase+2*pi*f*t)+y0
+def modelo(t, A,x0,f,fase):
+    return A*np.cos(fase+2*pi*f*t)+x0
 
+def k_porfrecang(f,M, err_f, err_M):
+    w = 2*np.pi*f
+    err_w = 2*np.pi*err_f
+    k = M*(2*np.pi*f)**2
+    err_k = np.sqrt((2*M*err_w)**2+(w*err_M)**2)*w
+    return k, err_k
 
-def ajusteParámetros(x_datos, y_datos,parametros, señal):
+def X_porfuerza(F,k, err_F, err_k):
+    x = (L_BASE*k - F)/k
+    err_x = np.sqrt((err_F/k)**2+(err_k*(L_BASE/k-(-F+k*L_BASE)/k**2))**2+(ERR_L)**2)
+
+    return x, err_x
+
+def ajusteParámetros(x_datos, y_datos, y_error,parametros_iniciales, señal):
     # Hacemos el ajuste con curve_fit
-    parametros, pcov = curve_fit(modelo, x_datos, y_datos, p0=parametros_iniciales)
+    # parametros, pcov = curve_fit(modelo, x_datos, y_datos, p0=parametros_iniciales)
+    parametros, pcov = curve_fit(
+        modelo,
+        x_datos,
+        y_datos,
+        p0=parametros_iniciales,
+        sigma=y_error,
+        absolute_sigma=True
+    )
 
-
-
-    residuos =  modelo(x_datos, *parametros) - y_datos
+    residuos =  y_datos - modelo(x_datos, *parametros)
     # curve_fit devuelve dos resultados. El primero (popt) son los
     # parámetros óptimos hallados. El segundo (pcov) es la matriz de
     # covarianza de los parámetros hallados.
 
-    x_modelo  = x_datos.copy()
+    # x_modelo  = x_datos.copy()
+    x_modelo = np.linspace(x_datos.min(), x_datos.max(), 1000)
+   # plt.title(señal)
 
-    fig, (ax1,ax2) = plt.subplots(2,1, figsize=(10,8),  constrained_layout=True,
+
+    # print("Impresion cruda de los parametros:")
+    # print(parametros)
+
+    # De la matriz de covarinza podemos obtener
+    # el error estandar de los parámetros hallados
+    err_parámetros = sqrt(diag(pcov))
+
+    nombres_de_param = ['A', 'x0', 'f', 'fase']
+    print('-'*30+'\n')
+    rta=estadistica(x_datos,y_datos,modelo,pcov,parametros,nombres=nombres_de_param)
+
+    return parametros, err_parámetros, residuos
+
+def mostrar_TxX(x_datos, y_datos, y_error, modelo, parámetros, err_parámetros, residuos):
+    fig, ax = plt.subplots(2,1, figsize=(10,8),  constrained_layout=True,
                                 gridspec_kw={'height_ratios': [1,0.3]},
                                 sharex=True)
     # fig.set_constrained_layout_pads(w_pad=2/72, h_pad=2/72, hspace=0, wspace=0.2)
 
+    # x_modelo  = x_datos.copy()
+    x_modelo = np.linspace(x_datos.min(), x_datos.max(),1000)
+    
+    y_modelo = modelo(x_modelo, *parametros)
+    ax[0].plot(x_datos, y_datos, label='datos')
+    # ax[0].errorbar(x_datos, y_datos, yerr=y_error, fmt='o', capsize=4, color='blue')
 
-    ax1.plot(x_datos, y_datos, label='datos')
-    ax1.plot(x_modelo, modelo(x_modelo, *parametros), color='purple', label='modelo ajustado')
-    ax1.set_ylabel('señal [V]',fontsize=14)
-    ax1.legend(loc='best', fontsize=12)
+    ax[0].plot(x_modelo, y_modelo, color='purple', label='modelo')
 
-    ax2.plot( x_datos, residuos, '.',ms=2)
-    ax2.axhline( 0 , color='red')
-    ax2.set_ylabel('residuos [V]',fontsize=14)
-    ax2.set_xlabel('tiempo [s]',fontsize=14)
+    ax[0].set_ylabel('Posición (m)',fontsize=16)
+    ax[0].legend(loc='upper right', fontsize=12)
 
-    for ax in (ax1,ax2):
-        ax.grid(ls=':')
+    ax[1].plot( x_datos, residuos, '.',ms=2)
+    ax[1].axhline( 0 , color='red')
+    ax[1].set_ylabel('Residuos (m)',fontsize=16)
+    ax[1].set_xlabel('Tiempo (s)',fontsize=16)
 
-   # plt.title(señal)
+    for axx in ax:
+        axx.grid(ls=':')
 
+    fig.align_ylabels()
 
-    print("Impresion cruda de los parametros:")
-    print(parametros)
+    return
 
-    # De la matriz de covarinza podemos obtener
-    # el error estandar de los parámetros hallados
-    param_errores = sqrt(diag(pcov))
+# %%
 
-    nombres_de_param = ['A', 'y0', 'f', 'fase']
-    print('-'*30+'\n')
-    rta=estadistica(x_datos,y_datos,modelo,pcov,parametros,nombres=nombres_de_param)
-
-    parametros_minimo_global = parametros.copy()
-
-    return parametros[2], param_errores[2], residuos
-
-
-w = {}
-err_w = {}
+frecuencias = {}
+err_frecuencias = {}
 residuos_dict = {}
-parametros = {
-    '200g': [3, 1.6, 1, 0],
-    '150g': [2, 1.6, 1, 0.15],
-    '80g': [2, 2, 2, 2],
+parametros_iniciales = {
     '40g': [1, 1, 1.5, 1],
+    '80g': [2, 2, 2, 2],
     '100g': [2, 1.6, 2, 0.15],
+    '150g': [2, 1.6, 1, 5],
+    '200g': [3, 1.6, 1, 0],
     }
+#Mejoro el estimador de la amplitud
+for señal in KEYS_ORD:
+    parametros_iniciales[señal][0] = np.ptp(datos[señal][:,1])/2
+    parametros_iniciales[señal][1] = L_BASE
 
+parametros_iniciales['150g'][0]= 0.4
 
-
-for señal in datos.keys():
+for señal in KEYS_ORD:
     a,b = (200,300)
     print(señal)
     x_datos = datos[señal][:,0][a:b]
-    y_datos = datos[señal][:,1][a:b]
+    y_datos, y_error = X_porfuerza(datos[señal][:, 1][a:b], 28.59, ERR_F, 0.24)
+
     # Parámetros iniciales con los que vamos a iniciar el proceso de fiteo
-    parametros_iniciales=parametros[señal]
-    frec, err, residuos = ajusteParámetros(x_datos, y_datos, parametros_iniciales, señal)
-    w[señal] = frec
-    err_w[señal] = err
+    parametros, err_parametros, residuos = ajusteParámetros(x_datos, y_datos, y_error, parametros_iniciales[señal], señal)
+
+    mostrar_TxX(x_datos,y_datos,y_error,modelo,parametros, err_parametros, residuos)
+
+    frecuencias[señal] = parametros[2]
+    err_frecuencias[señal] = err_parametros[2]
     residuos_dict[señal] = residuos
+
+# %%
+frecuencias = np.array([frecuencias[k] for k in KEYS_ORD])
+err_f = np.array([err_frecuencias[k] for k in KEYS_ORD])
+masas = MASAS
+
+def modelo_f(M, k, m0):
+    return (1/(2*np.pi))*np.sqrt(k/(M+m0))
+
+popt, pcov = curve_fit(
+    modelo_f,
+    masas,
+    frecuencias,
+    sigma=err_f,
+    absolute_sigma=True,
+    p0=[30,0.02]
+)
+
+k_est, m0_est = popt
+err_k, err_m0 = np.sqrt(np.diag(pcov))
+
+print("k =",k_est,"±",err_k)
+print("masa faltante =",m0_est,"±",err_m0)
+
+M_modelo = np.linspace(masas.min(), masas.max(),200)
+
+plt.errorbar(masas, frecuencias, yerr=err_f, fmt='o')
+
+plt.plot(
+    M_modelo,
+    modelo_f(M_modelo,*popt),
+    color='red'
+)
+
+plt.xlabel("masa (kg)")
+plt.ylabel("frecuencia (Hz)")
+plt.grid(ls=":")
+plt.show()
+
+#%%
 
 # Análisis de los residuos
 
@@ -413,9 +484,6 @@ def gaussiana(x,mu,sigma):
     x = array(x)
 
     return exp( -(x-mu)**2/(2*sigma**2) ) / (sigma * sqrt(2*pi))
-#%%
-
-print(w)
 
 
 # %% Histrograma
@@ -455,20 +523,20 @@ plt.show()
 
 # Diccionario de parámetros iniciales (ya definido antes, pero lo repito para claridad)
 parametros_iniciales_dict = {
-    '200g': [3, 1.6, 1, 0],
-    '150g': [2, 1.6, 1, 0.15],
-    '80g':  [2, 2, 2, 2],
     '40g':  [1, 1, 1.5, 1],
+    '80g':  [2, 2, 2, 2],
     '100g': [2, 1.6, 2, 0.15],
+    '150g': [2, 1.6, 1, 0.15],
+    '200g': [3, 1.6, 1, 0],
 }
 
 eje_x = []          # tiempos de cada dataset (para graficar)
 eje_y_opt = []      # parámetros ajustados
 nombres = []        # nombres para la leyenda
 
-for señal in datos.keys():
+for señal in KEYS_ORD:
     a, b = 200, 300
-    print(f"Procesando {señal}...")
+    print(f"\n~~~~~~~~~~~~Procesando {señal}...")
     x_datos = datos[señal][:, 0][a:b]
     y_datos = datos[señal][:, 1][a:b]
     p0 = parametros_iniciales_dict[señal]
@@ -481,17 +549,21 @@ for señal in datos.keys():
     eje_y_opt.append(popt)      # parámetros óptimos
     nombres.append(señal)
 
+    est = estadistica(x_datos,y_datos,modelo,pcov,popt,nombres=['A', 'y0', 'f', 'fase'])
+    k = k_porfrecang(popt[2], int(señal[:-1]), est['SE'][2], ERR_M) # NOTE: cómo saco la M es dudoso
+    print(f'\n{señal} ====> k = {k[0]:.4f} ± {k[1]:.4f}')
+
 # Graficar todas las curvas juntas
-plt.figure(figsize=(12, 8))
+plt.figure(figsize=(14, 6))
 colores = ['purple', 'red', 'blue', 'green', 'orange']
 
 for i, (x, params, nombre) in enumerate(zip(eje_x, eje_y_opt, nombres)):
     y_ajustado = modelo(x, *params)
-    plt.plot(x, y_ajustado, color=colores[i], linewidth=1.5, label=f'm = {nombre}')
+    plt.plot(x, y_ajustado, color=colores[i], linewidth=2, label=f'm = {nombre}')
 
-plt.ylabel('Señal [V]', fontsize=14)
-plt.xlabel('Tiempo [s]', fontsize=14)
-plt.legend(loc='best', fontsize=10)
+plt.ylabel('Tensión (x)', fontsize=16)
+plt.xlabel('Tiempo (s)', fontsize=16)
+plt.legend(loc='upper right', fontsize=14)
 plt.grid(True, linestyle=':', alpha=0.7)
 plt.tight_layout()
 plt.show()
@@ -499,11 +571,9 @@ plt.show()
 
 
 
-m = masaFrecuencia['Masa(g) ']
+m = masaFrecuencia['Masa(g) '] / 1000
 w = masaFrecuencia[' w ']
-error = np.ones(len(masaFrecuencia))*0.0001
-
-m = m/1000
+error = np.ones(len(masaFrecuencia))*ERR_M
 
 import numpy as np
 from scipy.optimize import curve_fit
