@@ -21,6 +21,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 
 import os
+from scipy.optimize import curve_fit
 
 # %%
 """
@@ -109,7 +110,7 @@ plt.ylabel('Longitud (m)')
 # TODO: Cambiar nombres y estilo
 # %%
 # Mientras defino cosas redundantes para que funcione:
-masas = largoporpeso['Masa (kg)']
+masas = largoporpeso['Masa (kg)'] + PESO_SISTEMA
 elongaciones = largoporpeso['Largo (m)']
 error = np.ones(len(largoporpeso))*ERR_L
 
@@ -117,6 +118,10 @@ error = np.ones(len(largoporpeso))*ERR_L
 def recta(masa, a, b):
     return a * masa + b
 
+# (ERR_M/masas < ERR_L/elongaciones)
+# según esto
+# * todos True -> masas en x
+# * todos False -> masas en y
 # %%
 
 # Ajuste analítico por mínimos cuadrados ponderad
@@ -149,8 +154,7 @@ residuos = elongaciones - recta(masas, pendiente_ana, ordenada_ana)
 residuos_error = error
 residuos_modelo = recta(masas, pendiente_ana, ordenada_ana)
 # %% Ploting utilizando ajust analítico con R² ponderado
-# %%
-from scipy.optimize import curve_fit
+# %% Esto usa curve_fit, lo dejo de ej. (hay que usar el anterior)
 
 # Ajuste con curve_fit, lo que vamos a hacer en geneal
 # Lo que me llevo del método: popt: array con parametros optimos, pcov: matriz de covarianza para esos valores
@@ -173,7 +177,7 @@ fig, ax = plt.subplots(2, 1, figsize=(8, 8), sharex=True, gridspec_kw={'height_r
 # Plot superior: datos + ajuste
 ax[0].errorbar(masas, elongaciones, yerr=error, fmt='o', capsize=5, capthick=1, 
                 ecolor='blue', markersize=6, linewidth=1, alpha=1, label="Datos")
-_x = np.linspace(0, 0.32, 100)
+_x = np.linspace(np.min(masas), np.max(masas), 100)
 y_fit = recta(_x, a_fit, b_fit)
 ax[0].plot(_x, y_fit, '-', label='Modelo')
 
@@ -371,7 +375,7 @@ def ajusteParámetros(x_datos, y_datos, y_error,parametros_iniciales, señal):
 
     return parametros, err_parámetros, residuos
 
-def mostrar_TxX(x_datos, y_datos, y_error, modelo, parámetros, err_parámetros, residuos):
+def mostrar_TxF(x_datos, y_datos, y_error, modelo, parámetros, err_parámetros, residuos):
     fig, ax = plt.subplots(2,1, figsize=(10,8),  constrained_layout=True,
                                 gridspec_kw={'height_ratios': [1,0.3]},
                                 sharex=True)
@@ -381,8 +385,8 @@ def mostrar_TxX(x_datos, y_datos, y_error, modelo, parámetros, err_parámetros,
     x_modelo = np.linspace(x_datos.min(), x_datos.max(),1000)
     
     y_modelo = modelo(x_modelo, *parametros)
-    ax[0].plot(x_datos, y_datos, label='datos')
-    # ax[0].errorbar(x_datos, y_datos, yerr=y_error, fmt='o', capsize=4, color='blue')
+    ax[0].plot(x_datos, y_datos, 'o', label='datos')
+    # ax[0].errorbar(x_datos,y_datos,yerr=y_error,fmt='o',capsize=4,label='datos')
 
     ax[0].plot(x_modelo, y_modelo, color='purple', label='modelo')
 
@@ -390,10 +394,14 @@ def mostrar_TxX(x_datos, y_datos, y_error, modelo, parámetros, err_parámetros,
     ax[0].legend(loc='upper right', fontsize=12)
 
     ax[1].plot( x_datos, residuos, '.',ms=2)
+    # ax[1].errorbar(x_datos,residuos,yerr=y_error,fmt='.',ms=4)
     ax[1].axhline( 0 , color='red')
     ax[1].set_ylabel('Residuos (m)',fontsize=16)
     ax[1].set_xlabel('Tiempo (s)',fontsize=16)
 
+    sigma = y_error if np.isscalar(y_error) else np.mean(y_error)
+    ax[1].fill_between(x_modelo,-sigma,sigma,color='red',alpha=0.2)
+    
     for axx in ax:
         axx.grid(ls=':')
 
@@ -402,7 +410,6 @@ def mostrar_TxX(x_datos, y_datos, y_error, modelo, parámetros, err_parámetros,
     return
 
 # %%
-
 frecuencias = []
 err_frecuencias = []
 residuos_dict = {}
@@ -423,11 +430,10 @@ for señal in KEYS_ORD:
     x_datos = datos[señal][:,0][a:b]
     y_datos = datos[señal][:, 1][a:b]
 
-    y_error=ERR_F
     # Parámetros iniciales con los que vamos a iniciar el proceso de fiteo
-    parametros, err_parametros, residuos = ajusteParámetros(x_datos, y_datos, y_error, parametros_iniciales[señal], señal)
+    parametros, err_parametros, residuos = ajusteParámetros(x_datos, y_datos, ERR_F, parametros_iniciales[señal], señal)
 
-    mostrar_TxX(x_datos,y_datos,y_error,modelo,parametros, err_parametros, residuos)
+    mostrar_TxF(x_datos,y_datos,ERR_F,modelo,parametros, err_parametros, residuos)
 
     frecuencias.append(parametros[2])
     err_frecuencias.append(err_parametros[2])
@@ -469,7 +475,6 @@ plt.grid(ls=":")
 plt.show()
 
 #%%
-
 # Análisis de los residuos
 
 # Función de una gaussiana
@@ -491,24 +496,36 @@ import numpy as np
 from scipy.stats import norm
 
 # Crear figura con 2 filas y 3 columnas
-fig, axes = plt.subplots(2, 3, figsize=(15, 10))
+fig, axes = plt.subplots(2, 3, figsize=(14, 8))
 axes = axes.flatten()  # Convertir a lista unidimensional
 
 # Iterar sobre los elementos del diccionario
 for i, (señal, residuos) in enumerate(residuos_dict.items()):
     ax = axes[i]
     # Histograma normalizado (densidad)
-    ax.hist(residuos, bins=5, edgecolor='black', alpha=0.7, density=True)
+    # ax.hist(residuos, bins='scott', edgecolor='black', alpha=0.7, density=True)
+    ax.hist(residuos,bins='rice',edgecolor='black',alpha=0.7,density=True,
+        # color='blue'
+    )
     # Curva normal ajustada a los residuos
-    mu, std = np.mean(residuos), np.std(residuos)
-    x_norm = np.linspace(min(residuos), max(residuos), 100)
-    y_norm = norm.pdf(x_norm, mu, std)
-    ax.plot(x_norm, y_norm, 'r-', label='Normal ajustada')
+    mu, sigma = np.mean(residuos), np.std(residuos)
+    x_norm = np.linspace(min(residuos), max(residuos), 200)
+    y_norm = norm.pdf(x_norm, mu, sigma)
+    # ax.plot(x_norm, y_norm, 'r-', label='Normal ajustada')
+    ax.plot(x_norm, y_norm, 'r-', label=f'Normal\nμ={mu:.2f}\nσ={sigma:.2f}')
+    ax.set_title(f'{señal}', color='black', fontsize=16)
+    
     # Etiquetas y título
-    ax.set_xlabel('Residuos [s$^2$]', fontsize=14)
-    ax.set_ylabel('Densidad', fontsize=14)
-    ax.grid(True, linestyle=':', color='lightgray')
-    ax.legend(fontsize=10)
+    # ax.set_xlabel('Residuos (N)', fontsize=14)
+    # ax.set_ylabel('Densidad', fontsize=14)
+    ax.grid(True, linestyle=':',
+            # color='lightgray'
+        )
+    ax.legend(fontsize=12)
+
+fig.tight_layout()
+fig.supxlabel("Residuos (N)", fontsize=20)
+fig.supylabel("Densidad", fontsize=20)
 
 # Ocultar el sexto subplot si hay menos de 6 datasets
 if len(residuos_dict) < len(axes):
@@ -568,14 +585,9 @@ plt.tight_layout()
 plt.show()
 #%% w = raiz (k/m) quiero hallar k 
 
-
-
 m = masaFrecuencia['Masa(g) '] / 1000
 w = masaFrecuencia[' w ']
 error = np.ones(len(masaFrecuencia))*ERR_M
-
-import numpy as np
-from scipy.optimize import curve_fit
 
 #x = w**(-2)
 #y = m
@@ -586,18 +598,15 @@ y = sqrt(m)
 def funcion(x, k):
     return k*x 
 
-
 plt.errorbar(x, y, yerr=ERR_L, fmt='o')
 plt.xlabel('w**(-2)')
-plt.ylabel('sqrt(m)')
-
-
+plt.ylabel( r'$\sqrt{m}$')
 
 #%% 
 
 popt, pcov = curve_fit(funcion, x, y, sigma=error, absolute_sigma=True)
-k_fit = popt[0] 
-dk = np.sqrt(np.diag(pcov))[0] 
+k_fit = popt[0]
+dk = np.sqrt(np.diag(pcov))[0]
 
 k_squared = k_fit**2
 k_squared_error = dk **2
@@ -608,81 +617,80 @@ print(f"k = {k_squared:.4f} ± {k_squared_error:.4f} (w = sqrt(k/m))")
 y_fit = recta(x, k_fit,0)
 residuos = y - y_fit
 
-#%% CASO 1 
+#%% CASO 1
 
-fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8, 8), sharex=True, 
+fig, ax = plt.subplots(2, 1, figsize=(8, 8), sharex=True, 
                                 gridspec_kw={'height_ratios': [3, 1]})
 
-ax1.errorbar(x, y, yerr=error, fmt='o', capsize=5, label="Datos")
-_x = np.linspace(0, 300, 100)
+ax[0].errorbar(x, y, yerr=error, fmt='o', capsize=5, label="Datos")
+# _x = np.linspace(0, 300, 100)
+_x = np.linspace(np.min(x), np.max(x), 100)
 y_fit = funcion(_x, k_fit)  
-ax1.plot(_x, y_fit, '-', label='Ajuste Curve Fit')  
-ax1.set_ylim(0,0.25)
-ax1.set_xlim(0,0.6)
+ax[0].plot(_x, y_fit, '-', label='Ajuste Curve Fit')  
+# ax[0].set_ylim(0,0.25)
+# ax[0].set_xlim(0,0.6)
 
 for i, masa in enumerate(x):
     y_obs = y[i]
     y_model = funcion(masa, k_fit)  
-    ax1.plot([masa, masa], [y_obs, y_model], color='red', linewidth=1.5)
+    ax[0].plot([masa, masa], [y_obs, y_model], color='red', linewidth=1.5)
 
-ax1.grid(True)
-ax1.legend()
-ax1.set_ylabel("") 
+ax[0].grid(True)
+ax[0].legend()
+ax[0].set_ylabel("") 
 
 residuos = y - funcion(x, k_fit)
 dk = error  
 residuos_error = np.array([0.5]) 
 
-ax2.errorbar(x, residuos, yerr=dk, fmt='o', capsize=5) 
-ax2.axhline(0, color='gray', linestyle='--')
+ax[1].errorbar(x, residuos, yerr=dk, fmt='o', capsize=5) 
+ax[1].axhline(0, color='gray', linestyle='--')
 
-ax2.fill_between(x, -residuos_error[0], residuos_error[0], 
+ax[1].fill_between(x, -residuos_error[0], residuos_error[0], 
                  color='red', alpha=0.2)
 
-ax2.set_xlabel("")
-ax2.set_ylabel("")
-ax2.grid(True)
-
-
-
+ax[1].set_xlabel("")
+ax[1].set_ylabel("")
+ax[1].grid(True)
 
 plt.tight_layout()
 plt.show()
 
-#%% CASO 2 
+#%% CASO 2
 
-fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8, 8), sharex=True, 
+fig, ax = plt.subplots(2, 1, figsize=(8, 8), sharex=True, 
                                 gridspec_kw={'height_ratios': [3, 1]})
 
-ax1.errorbar(x, y, yerr=error, fmt='o', capsize=5, label="Datos")
+ax[0].errorbar(x, y, yerr=error, fmt='o', capsize=5, label="Datos")
 _x = np.linspace(0, 300, 100)
+# _x = np.linspace(np.min(x), np.max(x), 100)
 y_fit = funcion(_x, k_fit)  
-ax1.plot(_x, y_fit, '-', label='Ajuste Curve Fit') 
-ax1.set_ylim(0,0.6)
-ax1.set_xlim(0,1)
+ax[0].plot(_x, y_fit, '-', label='Ajuste Curve Fit') 
+ax[0].set_ylim(0,0.6)
+ax[0].set_xlim(0,1)
 
 for i, masa in enumerate(x):
     y_obs = y[i]
     y_model = funcion(masa, k_fit)  
-    ax1.plot([masa, masa], [y_obs, y_model], color='red', linewidth=1.5)
+    ax[0].plot([masa, masa], [y_obs, y_model], color='red', linewidth=1.5)
 
-ax1.grid(True)
-ax1.legend()
-ax1.set_ylabel("") 
+ax[0].grid(True)
+ax[0].legend()
+ax[0].set_ylabel("") 
 
 residuos = y - funcion(x, k_fit)
 dk = error 
 residuos_error = np.array([0.5])  
 
-ax2.errorbar(x, residuos, yerr=dk, fmt='o', capsize=5)  
-ax2.axhline(0, color='gray', linestyle='--')
+ax[1].errorbar(x, residuos, yerr=dk, fmt='o', capsize=5)  
+ax[1].axhline(0, color='gray', linestyle='--')
 
-ax2.fill_between(x, -residuos_error[0], residuos_error[0], 
+ax[1].fill_between(x, -residuos_error[0], residuos_error[0], 
                  color='red', alpha=0.2)
 
-ax2.set_xlabel("")
-ax2.set_ylabel("")
-ax2.grid(True)
+ax[1].set_xlabel("")
+ax[1].set_ylabel("")
+ax[1].grid(True)
 
 plt.tight_layout()
 plt.show()
@@ -692,13 +700,17 @@ plt.show()
 
 def formato_valor_error(valor, error):
 
-    import numpy as np
+    import builtins
 
-    if error == 0:
+    valor = float(valor)
+    error = float(error)
+
+    if error == 0 or np.isnan(error):
         return f"{valor}", f"{error}"
 
     orden = int(np.floor(np.log10(abs(error))))
-    decimales = max(0, -(orden) + 1)
+
+    decimales = builtins.max(0, -(orden) + 1)
 
     valor_r = round(valor, decimales)
     error_r = round(error, decimales)
