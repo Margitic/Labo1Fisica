@@ -168,36 +168,37 @@ print(f"Constante elástica: k ={(G_REF/pendiente_ana):.4f} ± {(G_REF*error_pen
 # %% Ploting utilizando curve_fit
 
 # Figura con subplots
-fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8, 8), sharex=True, gridspec_kw={'height_ratios': [3, 1]})
+fig, ax = plt.subplots(2, 1, figsize=(8, 8), sharex=True, gridspec_kw={'height_ratios': [3, 1]})
 
 # Plot superior: datos + ajuste
-ax1.errorbar(masas, elongaciones, yerr=error, fmt='o', capsize=5, capthick=1, 
+ax[0].errorbar(masas, elongaciones, yerr=error, fmt='o', capsize=5, capthick=1, 
                 ecolor='blue', markersize=6, linewidth=1, alpha=1, label="Datos")
-_x = np.linspace(0, 300, 100)
+_x = np.linspace(0, 0.32, 100)
 y_fit = recta(_x, a_fit, b_fit)
-ax1.plot(_x, y_fit, '-', label='Modelo')
+ax[0].plot(_x, y_fit, '-', label='Modelo')
 
 # Residuos visualmente
 for i, masa in enumerate(masas):
     y_obs = elongaciones[i]
     y_model = recta(masa, pendiente_ana, ordenada_ana)
-    ax1.plot([masa, masa], [y_obs, y_model], color='red', linewidth=1.5)
+    ax[0].plot([masa, masa], [y_obs, y_model], color='red', linewidth=1.5)
 
-ax1.set_ylabel("Longitud (m)", fontsize=14)
-ax1.grid(True)
-ax1.legend()
+ax[0].set_ylabel("Longitud (m)", fontsize=14)
+ax[0].grid(True)
+ax[0].legend()
 
 # Plot inferior: residuos
-ax2.errorbar(masas, residuos, yerr=residuos_error, fmt='o', capsize=5, capthick=1, 
+ax[1].errorbar(masas, residuos, yerr=residuos_error, fmt='o', capsize=5, capthick=1, 
                 ecolor='blue', markersize=6, linewidth=1, alpha=1)
-ax2.axhline(0, color='gray', linestyle='--')
+ax[1].axhline(0, color='gray', linestyle='--')
 residuos_shade = np.ones_like(_x)*residuos_error[0]
-ax2.fill_between(_x, -residuos_shade, residuos_shade, color='red', alpha=0.2)
-ax2.set_xlabel("Masa Total (g)", fontsize=14)
-ax2.set_ylabel("Residuos (m)", fontsize=14)
+ax[1].fill_between(_x, -residuos_shade, residuos_shade, color='red', alpha=0.2)
+ax[1].set_xlabel("Masa Total (kg)", fontsize=14)
+ax[1].set_ylabel("Residuos (m)", fontsize=14)
 
-ax2.grid(True)
+ax[1].grid(True)
 
+fig.align_ylabels()
 
 plt.tight_layout()
 plt.show()
@@ -316,8 +317,11 @@ def estadistica(datos_x,datos_y,modelo,pcov,parametros,nombres=None,modelo_x_arr
 
 # %%
 
-def modelo(t, A,x0,f,fase):
-    return A*np.cos(fase+2*pi*f*t)+x0
+# def modelo(t, A,x0,f,fase):
+#     return A*np.cos(fase+2*pi*f*t)+x0
+
+def modelo(t, A,y0,f,fase):
+    return A*cos(fase+2*pi*f*t)+y0
 
 def k_porfrecang(f,M, err_f, err_M):
     w = 2*np.pi*f
@@ -326,11 +330,11 @@ def k_porfrecang(f,M, err_f, err_M):
     err_k = np.sqrt((2*M*err_w)**2+(w*err_M)**2)*w
     return k, err_k
 
-def X_porfuerza(F,k, err_F, err_k):
-    x = (L_BASE*k - F)/k
-    err_x = np.sqrt((err_F/k)**2+(err_k*(L_BASE/k-(-F+k*L_BASE)/k**2))**2+(ERR_L)**2)
+# def X_porfuerza(F,k, err_F, err_k):
+#     x = (L_BASE*k - F)/k
+#     err_x = np.sqrt((err_F/k)**2+(err_k*(L_BASE/k-(-F+k*L_BASE)/k**2))**2+(ERR_L)**2)
 
-    return x, err_x
+#     return x, err_x
 
 def ajusteParámetros(x_datos, y_datos, y_error,parametros_iniciales, señal):
     # Hacemos el ajuste con curve_fit
@@ -361,7 +365,7 @@ def ajusteParámetros(x_datos, y_datos, y_error,parametros_iniciales, señal):
     # el error estandar de los parámetros hallados
     err_parámetros = sqrt(diag(pcov))
 
-    nombres_de_param = ['A', 'x0', 'f', 'fase']
+    nombres_de_param = ['A', 'y0', 'f', 'fase']
     print('-'*30+'\n')
     rta=estadistica(x_datos,y_datos,modelo,pcov,parametros,nombres=nombres_de_param)
 
@@ -382,7 +386,7 @@ def mostrar_TxX(x_datos, y_datos, y_error, modelo, parámetros, err_parámetros,
 
     ax[0].plot(x_modelo, y_modelo, color='purple', label='modelo')
 
-    ax[0].set_ylabel('Posición (m)',fontsize=16)
+    ax[0].set_ylabel('Fuerza (N)',fontsize=16)
     ax[0].legend(loc='upper right', fontsize=12)
 
     ax[1].plot( x_datos, residuos, '.',ms=2)
@@ -399,51 +403,46 @@ def mostrar_TxX(x_datos, y_datos, y_error, modelo, parámetros, err_parámetros,
 
 # %%
 
-frecuencias = {}
-err_frecuencias = {}
+frecuencias = []
+err_frecuencias = []
 residuos_dict = {}
 parametros_iniciales = {
-    '40g': [1, 1, 1.5, 1],
-    '80g': [2, 2, 2, 2],
+    '40g':  [1, 1, 1.5, 1],
+    '80g':  [2, 2, 2, 2],
     '100g': [2, 1.6, 2, 0.15],
-    '150g': [2, 1.6, 1, 5],
+    '150g': [2, 1.6, 1, 0.15],
     '200g': [3, 1.6, 1, 0],
     }
 #Mejoro el estimador de la amplitud
-for señal in KEYS_ORD:
-    parametros_iniciales[señal][0] = np.ptp(datos[señal][:,1])/2
-    parametros_iniciales[señal][1] = L_BASE
-
-parametros_iniciales['150g'][0]= 0.4
+# for señal in KEYS_ORD:
+#     parametros_iniciales[señal][0] = np.ptp(datos[señal][:,1])/2
 
 for señal in KEYS_ORD:
     a,b = (200,300)
     print(señal)
     x_datos = datos[señal][:,0][a:b]
-    y_datos, y_error = X_porfuerza(datos[señal][:, 1][a:b], 28.59, ERR_F, 0.24)
+    y_datos = datos[señal][:, 1][a:b]
 
+    y_error=ERR_F
     # Parámetros iniciales con los que vamos a iniciar el proceso de fiteo
     parametros, err_parametros, residuos = ajusteParámetros(x_datos, y_datos, y_error, parametros_iniciales[señal], señal)
 
     mostrar_TxX(x_datos,y_datos,y_error,modelo,parametros, err_parametros, residuos)
 
-    frecuencias[señal] = parametros[2]
-    err_frecuencias[señal] = err_parametros[2]
+    frecuencias.append(parametros[2])
+    err_frecuencias.append(err_parametros[2])
     residuos_dict[señal] = residuos
 
-# %%
-frecuencias = np.array([frecuencias[k] for k in KEYS_ORD])
-err_f = np.array([err_frecuencias[k] for k in KEYS_ORD])
-masas = MASAS
+# %% Intento por ver qué masa falta
 
 def modelo_f(M, k, m0):
     return (1/(2*np.pi))*np.sqrt(k/(M+m0))
 
 popt, pcov = curve_fit(
     modelo_f,
-    masas,
+    MASAS,
     frecuencias,
-    sigma=err_f,
+    sigma=err_frecuencias,
     absolute_sigma=True,
     p0=[30,0.02]
 )
@@ -451,12 +450,12 @@ popt, pcov = curve_fit(
 k_est, m0_est = popt
 err_k, err_m0 = np.sqrt(np.diag(pcov))
 
-print("k =",k_est,"±",err_k)
-print("masa faltante =",m0_est,"±",err_m0)
+print(f'k = {k_est} ± {err_k}')
+print(f'Masa faltante = {m0_est} ± {err_m0}')
 
-M_modelo = np.linspace(masas.min(), masas.max(),200)
+M_modelo = np.linspace(MASAS.min(), MASAS.max(),200)
 
-plt.errorbar(masas, frecuencias, yerr=err_f, fmt='o')
+plt.errorbar(MASAS, frecuencias, yerr=err_frecuencias, fmt='o')
 
 plt.plot(
     M_modelo,
@@ -464,8 +463,8 @@ plt.plot(
     color='red'
 )
 
-plt.xlabel("masa (kg)")
-plt.ylabel("frecuencia (Hz)")
+plt.xlabel("Masa (kg)")
+plt.ylabel("Frecuencia (Hz)")
 plt.grid(ls=":")
 plt.show()
 
@@ -550,8 +549,8 @@ for señal in KEYS_ORD:
     nombres.append(señal)
 
     est = estadistica(x_datos,y_datos,modelo,pcov,popt,nombres=['A', 'y0', 'f', 'fase'])
-    k = k_porfrecang(popt[2], int(señal[:-1]), est['SE'][2], ERR_M) # NOTE: cómo saco la M es dudoso
-    print(f'\n{señal} ====> k = {k[0]:.4f} ± {k[1]:.4f}')
+    k = k_porfrecang(popt[2], int(señal[:-1])/1000, est['SE'][2], ERR_M) # NOTE: cómo saco la M es dudoso
+    print(f'\n{señal} ====> k = ({k[0]:.4f} ± {k[1]:.4f}) N/kg')
 
 # Graficar todas las curvas juntas
 plt.figure(figsize=(14, 6))
@@ -561,7 +560,7 @@ for i, (x, params, nombre) in enumerate(zip(eje_x, eje_y_opt, nombres)):
     y_ajustado = modelo(x, *params)
     plt.plot(x, y_ajustado, color=colores[i], linewidth=2, label=f'm = {nombre}')
 
-plt.ylabel('Tensión (x)', fontsize=16)
+plt.ylabel('Fuerza (N)', fontsize=16)
 plt.xlabel('Tiempo (s)', fontsize=16)
 plt.legend(loc='upper right', fontsize=14)
 plt.grid(True, linestyle=':', alpha=0.7)
