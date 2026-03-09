@@ -767,3 +767,49 @@ def estadistica_resultados(datos_x, datos_y, modelo, pcov, parametros, nombres=N
 
     return dict(R2=Rsq,R2_adj=Rsq_adj,chi2=chi2_test,r=r_pearson,pvalue=p_val,
                 SE=SE,CI=CI)
+
+#%%
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.optimize import curve_fit
+
+# 1. Datos experimentales
+masas_gr = np.array([40, 80, 100, 150, 200])
+frecuencias = np.array([1.9565, 1.7777, 1.7036, 1.5557, 1.4420])
+m_porta = 19.53 / 1000.0   # kg
+m_resorte = 64.7 / 1000.0 # kg
+
+# 2. Variables del modelo linealizado
+# M_total = k * (1/omega^2) + b
+M_ext = (masas_gr / 1000.0) + m_porta  # Eje Y
+omega = 2 * np.pi * frecuencias
+x_data = 1 / (omega**2)                # Eje X
+
+# 3. Función lineal para el ajuste
+def modelo_lineal(x, k, b):
+    return k * x + b
+
+# Realizamos el ajuste (puedes restringir x_data[2:] para masas >= 100g)
+popt, pcov = curve_fit(modelo_lineal, x_data, M_ext)
+k_din, b_din = popt
+k_err = np.sqrt(pcov[0,0])
+
+# 4. Cálculo de la masa del resorte experimental a partir de la ordenada
+m_r_exp = -3 * b_din
+
+# Reporte de resultados
+print(f"--- RESULTADOS DEL AJUSTE LINEALIZADO ---")
+print(f"Constante elástica k: {k_din:.2f} ± {k_err:.2f} N/m")
+print(f"Ordenada al origen (b): {b_din:.4f} kg")
+print(f"Masa del resorte inferida (-3*b): {m_r_exp*1000:.2f} g (Real: {m_resorte*1000} g)")
+
+# 5. Gráfico
+plt.figure(figsize=(8, 5))
+plt.plot(x_data, M_ext, 'ro', label='Datos Experimentales')
+plt.plot(x_data, modelo_lineal(x_data, *popt), 'b-', label=f'Ajuste Lineal (k={k_din:.2f})')
+plt.xlabel('$1/\omega^2$ [$s^2/rad^2$]')
+plt.ylabel('$M_{ext}$ [kg]')
+plt.title('Linealización del Modelo de Arrieta')
+plt.legend()
+plt.grid(True)
+plt.show()
