@@ -162,12 +162,13 @@ def mostrar_señales_y_flancos_por_sensor(señales, visible=True, separados=Fals
     tiempo = señales[:,0]
     UMBRAL = 300
     n_señales = señales.shape[1] - 1
+    sensores = range(1, n_señales+1)
 
     if not separados:
 
         fig, ax = plt.subplots(2,2, figsize=(10,8), layout='constrained')
 
-        for i, I_sensor in zip([0,1], range(n_señales,0,-1)):
+        for i, I_sensor in enumerate(sensores):
 
             tension = señales[:,I_sensor]
             a, b = autoRango(señales[:,[0,I_sensor]])
@@ -206,7 +207,6 @@ def mostrar_señales_y_flancos_por_sensor(señales, visible=True, separados=Fals
 
     else:
 
-        sensores = range(1, n_señales+1)
 
         fig, ax = plt.subplots(2,1, figsize=(10,8), layout='constrained')
 
