@@ -1,10 +1,6 @@
-# NOTA este código es una copia de codigo.py para que me funcione (juan)
-
-# borrar main y usar este codigo como main
-# agregue un ejercicio que faltaba: realizar un ajuste lineal a partir de la ecuacion w = sqrt(k/m) para hallar k
-# hice dos ajustes lineales que no se si estan bien. no me decido con ninguno pq en ambos esta el mismo problema de que 
-# deberia haber una ordenada al origen que no esta 
-# despues de eso, creo que ya esta el codigo 
+# TP6: Sistema masa-resorte
+# Ley de Hooke (elongación vs. masa) y movimiento armónico simple
+# (ajuste sinusoidal de las mediciones del sensor de fuerza para cada masa).
 
 # -*-coding:utf-8 -*-
 """
